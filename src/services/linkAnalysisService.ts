@@ -27,7 +27,7 @@ export function detectSocialPlatform(url: string): { name: string; sourceType: S
     const trimmed = url.trim()
     if (!trimmed) return null
     const parsed = new URL(trimmed.startsWith('http://') || trimmed.startsWith('https://') ? trimmed : `https://${trimmed}`)
-    const host = parsed.hostname.toLowerCase()
+    const host = parsed.hostname.toLowerCase().replace(/\.+$/, '')
     const match = SOCIAL_PLATFORMS.find((platform) => matchesDomain(host, platform.domains))
     return match ? { name: match.name, sourceType: match.sourceType } : null
   } catch {

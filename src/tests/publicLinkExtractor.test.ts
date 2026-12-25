@@ -28,6 +28,8 @@ describe('public-link extractor safeguards', () => {
   it('rejects unsupported, localhost, private IPv4 and reserved IPv6 targets', () => {
     expect(() => parsePublicUrl('file:///listing.html')).toThrow(LinkExtractionError)
     expect(() => parsePublicUrl('http://localhost/listing')).toThrow(LinkExtractionError)
+    expect(() => parsePublicUrl('http://localhost./listing')).toThrow(expect.objectContaining({ code: 'BLOCKED_HOST', status: 400 }))
+    expect(() => parsePublicUrl('http://internal.local./listing')).toThrow(expect.objectContaining({ code: 'BLOCKED_HOST', status: 400 }))
     expect(() => parsePublicUrl('http://192.168.1.5/listing')).toThrow(LinkExtractionError)
     expect(() => parsePublicUrl('http://[::1]/listing')).toThrow(expect.objectContaining({ code: 'BLOCKED_ADDRESS', status: 400 }))
     expect(() => parsePublicUrl('http://[fd00::1]/listing')).toThrow(expect.objectContaining({ code: 'BLOCKED_ADDRESS', status: 400 }))
@@ -44,6 +46,9 @@ describe('public-link extractor safeguards', () => {
   it('rejects login-walled social platforms while allowing similarly named domains', () => {
     expect(() => parsePublicUrl('https://www.facebook.com/groups/123/posts/456')).toThrowError(
       /require a login and cannot be read directly/
+    )
+    expect(() => parsePublicUrl('https://facebook.com./groups/123')).toThrow(
+      expect.objectContaining({ code: 'LOGIN_REQUIRED', status: 422 })
     )
     expect(() => parsePublicUrl('https://linkedin.com/jobs/view/123')).toThrowError(
       /require a login and cannot be read directly/
@@ -95,6 +100,7 @@ describe('public-link extractor safeguards', () => {
     await extractLink({ method: 'GET', body: {} } as VercelRequest, method.response)
     expect(method.output.statusCode).toBe(405)
     expect(method.output.headers.Allow).toBe('POST')
+    expect(method.output.headers['Cache-Control']).toBe('no-store')
 
     const invalid = responseDouble()
     await extractLink({ method: 'POST', body: {} } as VercelRequest, invalid.response)

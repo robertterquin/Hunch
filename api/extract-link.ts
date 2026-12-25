@@ -105,7 +105,7 @@ export function parsePublicUrl(input: string) {
   if (url.username || url.password || url.port) {
     throw new LinkExtractionError('UNSAFE_URL', 400, 'Use a standard public website link without credentials or a custom port.')
   }
-  const host = url.hostname.toLowerCase()
+  const host = url.hostname.toLowerCase().replace(/\.+$/, '')
   const ipCandidate = host.replace(/^\[|\]$/g, '')
   if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
     throw new LinkExtractionError('BLOCKED_HOST', 400, 'That link points to a private or local address and cannot be analyzed.')
@@ -159,6 +159,7 @@ async function readLimitedBody(response: Response) {
       if (done) break
       total += value.byteLength
       if (total > MAX_BODY_BYTES) {
+        await reader.cancel().catch(() => undefined)
         throw new LinkExtractionError('PAGE_TOO_LARGE', 413, 'This page is too large to analyze. Paste the relevant listing text manually instead.')
       }
       chunks.push(value)
@@ -266,6 +267,7 @@ export async function extractPublicLink(input: string, dependencies: ExtractionD
     }
     try {
       if (response.status >= 300 && response.status < 400) {
+        await response.body?.cancel().catch(() => undefined)
         const location = response.headers.get('location')
         if (!location) throw new LinkExtractionError('BAD_REDIRECT', 422, 'This page returned an unusable redirect. Paste the listing text manually instead.')
         if (redirectCount === MAX_REDIRECTS) throw new LinkExtractionError('TOO_MANY_REDIRECTS', 422, 'This link redirected too many times. Paste the listing text manually instead.')
@@ -273,10 +275,12 @@ export async function extractPublicLink(input: string, dependencies: ExtractionD
         continue
       }
       if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined)
         throw new LinkExtractionError('PAGE_UNAVAILABLE', 422, 'This public page is unavailable or blocked. Paste the listing text manually instead.')
       }
       const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
       if (!contentType.includes('text/html') && !contentType.includes('application/xhtml+xml')) {
+        await response.body?.cancel().catch(() => undefined)
         throw new LinkExtractionError('NOT_HTML', 422, 'This link does not return an HTML page. Paste the listing text manually instead.')
       }
       const html = await readLimitedBody(response)
@@ -290,6 +294,7 @@ export async function extractPublicLink(input: string, dependencies: ExtractionD
 }
 
 export default async function extractLink(request: VercelRequest, response: VercelResponse) {
+  response.setHeader('Cache-Control', 'no-store')
   if (request.method !== 'POST') {
     response.setHeader('Allow', 'POST')
     return response.status(405).json({ error: 'METHOD_NOT_ALLOWED', message: 'Use POST to analyze a public link.' })

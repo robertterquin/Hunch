@@ -24,6 +24,7 @@ Do not advise the student to send money, passwords, bank details, government IDs
 type JsonResponse = Record<string, unknown>
 
 function sendJson(response: VercelResponse, status: number, body: JsonResponse) {
+  response.setHeader('Cache-Control', 'no-store')
   return response.status(status).json(body)
 }
 
@@ -112,7 +113,7 @@ async function analyzeHandler(request: VercelRequest, response: VercelResponse) 
   const model = process.env.OPENAI_MODEL || DEFAULT_MODEL
 
   try {
-    const client = new OpenAI({ apiKey, timeout: 15_000 })
+    const client = new OpenAI({ apiKey, timeout: 12_000, maxRetries: 0 })
     const completion = await client.responses.parse({
       model,
       input: [

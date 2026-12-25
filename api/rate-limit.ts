@@ -35,9 +35,10 @@ function firstHeaderValue(value: string | string[] | undefined) {
 
 export function rateLimitKey(request: VercelRequest, prefix: string) {
   const headers = request.headers ?? {}
+  const vercelForwardedFor = firstHeaderValue(headers['x-vercel-forwarded-for'])
   const forwardedFor = firstHeaderValue(headers['x-forwarded-for'])
   const realIp = firstHeaderValue(headers['x-real-ip'])
-  const candidate = forwardedFor?.split(',')[0]?.trim() || realIp?.trim() || 'anonymous'
+  const candidate = vercelForwardedFor?.split(',')[0]?.trim() || forwardedFor?.split(',')[0]?.trim() || realIp?.trim() || 'anonymous'
   return `${prefix}:${candidate.slice(0, 128)}`
 }
 

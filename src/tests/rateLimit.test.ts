@@ -21,7 +21,7 @@ vi.mock('@upstash/ratelimit', () => ({
   },
 }))
 
-import { consumeRateLimit, resetRateLimitForTests } from '../../api/rate-limit'
+import { consumeRateLimit, rateLimitKey, resetRateLimitForTests } from '../../api/rate-limit'
 
 const request = { headers: { 'x-forwarded-for': '203.0.113.10' } } as unknown as VercelRequest
 const options = { prefix: 'test', limit: 2, windowMs: 60_000 }
@@ -65,5 +65,15 @@ describe('shared rate limiting', () => {
     vi.advanceTimersByTime(60_001)
     await expect(consumeRateLimit(request, options)).resolves.toMatchObject({ allowed: true })
     expect(state.calls).toBe(2)
+  })
+
+  it('prefers platform-set x-vercel-forwarded-for over x-forwarded-for', () => {
+    const req = {
+      headers: {
+        'x-forwarded-for': '198.51.100.1',
+        'x-vercel-forwarded-for': '203.0.113.42, 10.0.0.1',
+      },
+    } as unknown as VercelRequest
+    expect(rateLimitKey(req, 'analyze')).toBe('analyze:203.0.113.42')
   })
 })

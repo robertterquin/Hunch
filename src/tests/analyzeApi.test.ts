@@ -84,6 +84,7 @@ describe('analyze API contract', () => {
     const { response, output } = responseDouble()
     await analyze({ method: 'POST', body: { listingText: validText, ruleFindings: [], riskScore: 0, riskLevel: 'low-risk', missingInformation: [] } } as VercelRequest, response)
     expect(output.statusCode).toBe(200)
+    expect(output.headers['Cache-Control']).toBe('no-store')
     expect(output.body?.studentAdvice).toContain('school coordinator')
   })
 
