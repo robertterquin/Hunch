@@ -226,10 +226,14 @@ export async function saveAnalysisReport(report: AnalysisReport, userId: string)
     }
   }
 
-  const saved = await fetchSavedReports(userId)
-  const persisted = saved.find((item) => item.id === analysis.id)
-  if (!persisted) throw new Error('The report was saved but could not be reloaded.')
-  return persisted
+  const { data: persistedRow, error: reloadError } = await client
+    .from('analyses')
+    .select('*, red_flags(*), checklist_items(*)')
+    .eq('id', analysis.id)
+    .eq('user_id', userId)
+    .single()
+  if (reloadError || !persistedRow) throw new Error('The report was saved but could not be reloaded.')
+  return mapAnalysisRow(persistedRow as AnalysisRow)
 }
 
 export async function deleteSavedReport(analysisId: string, userId: string) {

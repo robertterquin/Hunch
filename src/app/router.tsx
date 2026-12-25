@@ -1,6 +1,7 @@
 import { lazy } from 'react'
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { AppShell } from './AppShell'
+import { RouteErrorView } from '../components/RouteErrorView'
 import { AnalyzePage } from '../pages/AnalyzePage'
 
 const pages = {
@@ -18,6 +19,7 @@ export const router = createBrowserRouter([
   {
     path: '/',
     element: <AppShell />,
+    errorElement: <RouteErrorView />,
     children: [
       { index: true, element: <Navigate to="/analyze" replace /> },
       { path: 'analyze', element: <AnalyzePage /> },

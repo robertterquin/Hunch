@@ -64,3 +64,13 @@ export function sourceLabel(report: AnalysisReport) {
 export function completedChecklistCount(report: AnalysisReport) {
   return report.checklist.filter((item) => item.completed).length
 }
+
+export function safeHttpUrl(url?: string): string | undefined {
+  if (!url) return undefined
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : undefined
+  } catch {
+    return undefined
+  }
+}

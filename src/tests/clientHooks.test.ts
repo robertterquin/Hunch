@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { getFixtureById } from '../data/analysisFixtures'
-import { generalChecklistStorageKey } from '../data/supportContent'
+import { generalChecklistStorageKey, safeHttpUrl } from '../data/supportContent'
 import { readGeneralChecklist, toggleChecklistEntry } from '../hooks/useGeneralChecklist'
 import { filterAndSortSavedReports, pruneSelectedIds } from '../hooks/useSavedReportFilters'
 import { createMockReport } from '../services/mockAnalysisService'
@@ -85,5 +85,13 @@ describe('general checklist storage helpers', () => {
     expect(initial).toEqual(['Verify website'])
     expect(added).toEqual(['Verify website', 'Check email'])
     expect(toggleChecklistEntry(added, 'Verify website')).toEqual(['Check email'])
+  })
+
+  it('only allows http and https protocols for rendered external source URLs', () => {
+    expect(safeHttpUrl('https://jobs.example.test/ojt')).toBe('https://jobs.example.test/ojt')
+    expect(safeHttpUrl('http://jobs.example.test/ojt')).toBe('http://jobs.example.test/ojt')
+    expect(safeHttpUrl('javascript:alert(1)')).toBeUndefined()
+    expect(safeHttpUrl('data:text/html,<script>alert(1)</script>')).toBeUndefined()
+    expect(safeHttpUrl('not a url')).toBeUndefined()
   })
 })

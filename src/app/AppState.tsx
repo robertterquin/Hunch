@@ -19,10 +19,27 @@ function makeSeedReports(): AnalysisReport[] {
   })
 }
 
+function isValidStoredReport(value: unknown): value is AnalysisReport {
+  if (!value || typeof value !== 'object') return false
+  const report = value as Partial<AnalysisReport>
+  return typeof report.id === 'string'
+    && typeof report.riskScore === 'number'
+    && (report.riskLevel === 'low-risk' || report.riskLevel === 'caution' || report.riskLevel === 'high-risk')
+    && typeof report.summary === 'string'
+    && Array.isArray(report.flags)
+    && Array.isArray(report.checklist)
+    && Array.isArray(report.scoreBreakdown)
+    && Array.isArray(report.missingInformation)
+}
+
 function readActiveReport(): AnalysisReport | null {
   try {
     const stored = sessionStorage.getItem('hunch.active-report')
-    return stored ? JSON.parse(stored) as AnalysisReport : null
+    if (!stored) return null
+    const parsed: unknown = JSON.parse(stored)
+    if (isValidStoredReport(parsed)) return parsed
+    sessionStorage.removeItem('hunch.active-report')
+    return null
   } catch {
     return null
   }

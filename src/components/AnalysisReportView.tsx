@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Icon } from '@iconify/react'
+import { safeHttpUrl } from '../data/supportContent'
 import type { AnalysisReport } from '../types/analysis'
 
 const riskLabels = {
@@ -20,6 +21,7 @@ interface AnalysisReportViewProps {
 export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSaved = false, isSaving = false }: AnalysisReportViewProps) {
   const [expandedFlagId, setExpandedFlagId] = useState<string | null>(null)
   const completedCount = report.checklist.filter((item) => item.completed).length
+  const sourceHref = safeHttpUrl(report.sourceUrl)
 
   return (
     <section id={id} className={`panel report-panel risk-${report.riskLevel}`} aria-labelledby={`report-${report.id}`}>
@@ -38,10 +40,10 @@ export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSa
               <span>{report.explanationNote}</span>
             </p>
           )}
-          {report.sourceUrl && <div className="report-source">
+          {sourceHref && <div className="report-source">
             <p className="section-label">Source URL</p>
-            <a className="report-source-link" href={report.sourceUrl} target="_blank" rel="noreferrer" title="Open the original public listing">
-              <Icon icon="ph:arrow-square-out" width={14} height={14} aria-hidden="true" /><span>{report.sourceUrl}</span>
+            <a className="report-source-link" href={sourceHref} target="_blank" rel="noreferrer" title="Open the original public listing">
+              <Icon icon="ph:arrow-square-out" width={14} height={14} aria-hidden="true" /><span>{sourceHref}</span>
             </a>
           </div>}
         </div>

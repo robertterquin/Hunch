@@ -9,6 +9,8 @@ const mockState = vi.hoisted(() => ({
   insertChecklistError: null as { message: string } | null,
   deletedIds: [] as string[],
   fetchedRows: [] as unknown[],
+  singleRow: null as unknown,
+  listSelectCalled: false,
   updatedChecklist: null as { id: string; completed: boolean } | null,
 }))
 
@@ -22,8 +24,14 @@ vi.mock('../lib/supabase', () => ({
       if (table === 'analyses') {
         return {
           select: () => ({
-            eq: () => ({
-              order: async () => ({ data: mockState.fetchedRows, error: null }),
+            eq: (col: string) => ({
+              eq: () => ({
+                single: async () => ({ data: mockState.singleRow, error: null }),
+              }),
+              order: async () => {
+                if (col === 'user_id') mockState.listSelectCalled = true
+                return { data: mockState.fetchedRows, error: null }
+              },
             }),
           }),
           insert: () => ({
@@ -69,6 +77,8 @@ afterEach(() => {
   mockState.insertChecklistError = null
   mockState.deletedIds = []
   mockState.fetchedRows = []
+  mockState.singleRow = null
+  mockState.listSelectCalled = false
   mockState.updatedChecklist = null
   vi.unstubAllGlobals()
 })
@@ -120,6 +130,37 @@ describe('supabase analysis persistence mapping and safeguards', () => {
 
     await expect(saveAnalysisReport(report, 'user-1')).rejects.toMatchObject({ message: 'checklist insert failed' })
     expect(mockState.deletedIds).toEqual(['db-analysis-1'])
+  })
+
+  it('reloads only the saved report by ID instead of fetching all historical reports', async () => {
+    const report = createMockReport(getFixtureById('safe-01')!)
+    mockState.singleRow = {
+      id: 'db-analysis-1',
+      user_id: 'user-1',
+      listing_title: report.listingTitle ?? 'Saved Hunch report',
+      source_url: null,
+      source_type: report.sourceType,
+      original_text: report.originalText,
+      risk_score: report.riskScore,
+      risk_level: report.riskLevel,
+      result_state: report.resultState,
+      confidence: report.confidence,
+      summary: report.summary,
+      uncertainty: report.uncertainty,
+      explanation_source: report.explanationSource,
+      explanation_note: null,
+      student_advice: report.studentAdvice,
+      missing_information: report.missingInformation,
+      score_breakdown: report.scoreBreakdown,
+      analysis_version: report.analysisVersion,
+      created_at: '2026-07-18T10:00:00.000Z',
+      red_flags: [],
+      checklist_items: [],
+    }
+
+    const persisted = await saveAnalysisReport(report, 'user-1')
+    expect(persisted.id).toBe('db-analysis-1')
+    expect(mockState.listSelectCalled).toBe(false)
   })
 
   it('trims the email address when requesting a password reset and persists checklist updates', async () => {
