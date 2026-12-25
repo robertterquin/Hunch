@@ -1,6 +1,6 @@
 import { Icon } from '@iconify/react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
-import { Suspense } from 'react'
+import { Suspense, useEffect } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAppState } from './stateContext'
 import hunchLogo from '../assets/hunch-logo.svg'
@@ -13,9 +13,24 @@ const navigation = [
   { label: 'Settings', to: '/settings', icon: 'ph:gear-six' },
 ]
 
+function titleForPath(pathname: string) {
+  if (pathname === '/analyze') return 'Analyze — Hunch'
+  if (pathname === '/saved') return 'Saved — Hunch'
+  if (pathname.startsWith('/saved/')) return 'Saved Report — Hunch'
+  if (pathname === '/compare') return 'Compare — Hunch'
+  if (pathname === '/guide' || pathname.startsWith('/guide/')) return 'Scam Guide — Hunch'
+  if (pathname === '/checklist') return 'Checklist — Hunch'
+  if (pathname === '/settings') return 'Settings — Hunch'
+  if (pathname.startsWith('/auth/')) return 'Account — Hunch'
+  return 'Page Not Found — Hunch'
+}
+
 export function AppShell() {
   const { user, isAuthLoading } = useAppState()
   const location = useLocation()
+  useEffect(() => {
+    document.title = titleForPath(location.pathname)
+  }, [location.pathname])
   const displayName = typeof user?.user_metadata?.display_name === 'string' ? user.user_metadata.display_name.trim() : ''
   const firstName = displayName.split(/\s+/)[0]
   const accountInitial = (firstName?.[0] ?? user?.email?.[0] ?? 'U').toUpperCase()

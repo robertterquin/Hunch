@@ -209,8 +209,8 @@ export function AnalyzePage() {
           </div>
 
           <div className="input-mode-toggle" role="group" aria-label="Choose listing input method">
-            <button className={inputMode === 'paste' ? 'is-active' : ''} type="button" onClick={() => { setInputMode('paste'); setError('') }} disabled={isAnalyzing}>Paste text</button>
-            <button className={inputMode === 'link' ? 'is-active' : ''} type="button" onClick={() => { setInputMode('link'); setError('') }} disabled={isAnalyzing}><Icon icon="ph:link-simple" width={15} height={15} aria-hidden="true" />Public link</button>
+            <button className={inputMode === 'paste' ? 'is-active' : ''} type="button" aria-pressed={inputMode === 'paste'} onClick={() => { setInputMode('paste'); setError('') }} disabled={isAnalyzing}>Paste text</button>
+            <button className={inputMode === 'link' ? 'is-active' : ''} type="button" aria-pressed={inputMode === 'link'} onClick={() => { setInputMode('link'); setError('') }} disabled={isAnalyzing}><Icon icon="ph:link-simple" width={15} height={15} aria-hidden="true" />Public link</button>
           </div>
 
           {inputMode === 'paste' ? <>

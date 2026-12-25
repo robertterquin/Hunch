@@ -96,7 +96,7 @@ export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSa
           <div>
             <div className="section-heading-row"><p className="section-label">Before applying</p><span className="count-label">{completedCount}/{report.checklist.length}</span></div>
             <ul className="checklist-list report-checklist">
-              {report.checklist.map((item) => <li key={item.id}><button className={`check-button${item.completed ? ' is-complete' : ''}`} type="button" onClick={() => onToggleChecklist?.(item.id)} aria-label={`${item.completed ? 'Mark incomplete' : 'Complete'}: ${item.label}`}><Icon icon="ph:check-bold" width={14} height={14} aria-hidden="true" /></button><span className={item.completed ? 'is-complete' : ''}>{item.label}</span></li>)}
+              {report.checklist.map((item) => <li key={item.id}><button className={`check-button${item.completed ? ' is-complete' : ''}`} type="button" aria-pressed={item.completed} onClick={() => onToggleChecklist?.(item.id)} aria-label={`${item.completed ? 'Mark incomplete' : 'Complete'}: ${item.label}`}><Icon icon="ph:check-bold" width={14} height={14} aria-hidden="true" /></button><span className={item.completed ? 'is-complete' : ''}>{item.label}</span></li>)}
             </ul>
           </div>
         </div>

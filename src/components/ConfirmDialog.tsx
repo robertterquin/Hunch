@@ -14,6 +14,7 @@ interface ConfirmDialogProps {
 
 export function ConfirmDialog({ open, title, description, confirmLabel, onConfirm, onCancel, danger = false }: ConfirmDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const onCancelRef = useRef(onCancel)
@@ -29,7 +30,7 @@ export function ConfirmDialog({ open, title, description, confirmLabel, onConfir
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    const focusTimer = window.requestAnimationFrame(() => confirmRef.current?.focus())
+    const focusTimer = window.requestAnimationFrame(() => (danger ? cancelRef.current : confirmRef.current)?.focus())
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -58,7 +59,7 @@ export function ConfirmDialog({ open, title, description, confirmLabel, onConfir
       document.body.style.overflow = previousOverflow
       previousFocusRef.current?.focus()
     }
-  }, [open])
+  }, [danger, open])
 
   if (!open) return null
 
@@ -79,7 +80,7 @@ export function ConfirmDialog({ open, title, description, confirmLabel, onConfir
         </div>
         <p className="confirm-dialog-description" id={descriptionId}>{description}</p>
         <div className="confirm-dialog-actions">
-          <button className="button button-secondary" type="button" onClick={onCancel}>Cancel</button>
+          <button className="button button-secondary" type="button" onClick={onCancel} ref={cancelRef}>Cancel</button>
           <button className={`button ${danger ? 'button-danger' : 'button-primary'}`} type="button" onClick={onConfirm} ref={confirmRef}>{confirmLabel}</button>
         </div>
       </div>
