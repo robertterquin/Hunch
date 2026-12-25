@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { analysisFixtures } from '../data/analysisFixtures'
+import { buildRuleOnlyReport } from '../services/mockAnalysisService'
 import { runRuleEngine } from '../services/ruleEngine'
 
 describe('rule engine fixture calibration', () => {
@@ -62,5 +63,28 @@ describe('rule engine safety behavior', () => {
 
     const promotional = runRuleEngine('URGENT: OJT students needed for easy online office work. Earn PHP 25,000/month. Pay a PHP 1,000 training fee today.')
     expect(promotional.findings.map((finding) => finding.category)).toContain('unrealistic-compensation')
+  })
+
+  it('catches payment and sensitive-data requests even after scam filler negations like no experience needed', () => {
+    const commaBypass = runRuleEngine('No experience needed, pay a PHP 1,500 registration fee before starting. No interview required, send your government ID and bank details today.')
+    expect(commaBypass.findings.map((finding) => finding.category)).toEqual(expect.arrayContaining(['payment-request', 'sensitive-information']))
+
+    const standaloneFee = runRuleEngine('OJT opening for students. PHP 1,000 registration fee is required for onboarding materials.')
+    expect(standaloneFee.findings.map((finding) => finding.category)).toContain('payment-request')
+  })
+
+  it('does not treat the bare word apply as an official application path', () => {
+    const scamWithApply = runRuleEngine('Apex Agency is hiring OJT students! Apply by emailing fast.hiring@gmail.com or message us on WhatsApp to know more.')
+    expect(scamWithApply.findings.map((finding) => finding.category)).toEqual(expect.arrayContaining(['suspicious-email', 'chat-only-hiring']))
+  })
+
+  it('does not stamp fake fixture titles onto custom student listings', () => {
+    const report = buildRuleOnlyReport({
+      text: 'Acme Studio Web Intern\nWork with our supervisor and check our company website for details.',
+      sourceType: 'facebook',
+    })
+    expect(report.fixtureId).toBe('custom-listing')
+    expect(report.listingTitle).toBe('Acme Studio Web Intern')
+    expect(report.listingTitle).not.toContain('Brightline')
   })
 })

@@ -53,11 +53,14 @@ function firstMatch(text: string, pattern: RegExp, valid: (match: RegExpMatchArr
 
 function isNegated(text: string, start: number) {
   const preceding = text.slice(Math.max(0, start - 80), start).toLowerCase()
-  return /\b(?:no|without|never|won't|will not|do not|does not|don't)\b[^.!?]{0,60}$/.test(preceding)
+  const clause = preceding.split(/[.!?;\n]/).pop() ?? ''
+  const activeClause = clause.replace(/^.*,\s*(?=(?:please\s+)?(?:pay|send|submit|provide|upload|deposit|transfer|just|simply|kindly)\b)/, '')
+  const cleaned = activeClause.replace(/\b(?:no|without)\s+(?:experience|interview|resume|cv|qualifications?|degree|age\s+limit|skills?|prior\s+experience)(?:\s+(?:needed|required|necessary))?\b/g, '')
+  return /\b(?:no|without|never|won't|will not|do not|does not|don't)\b.{0,60}$/.test(cleaned)
 }
 
 function hasOfficialPath(text: string) {
-  return /https?:\/\/|\b(?:careers?|application|apply|school placement|placement form|official)\b/i.test(text)
+  return /https?:\/\/|\b(?:school placement|placement form|placement office|careers?\s+(?:page|portal|site|form)|application\s+(?:portal|form)|official\s+(?:website|site|portal|page|channel|email))\b/i.test(text)
 }
 
 function hasNamedOrganization(text: string) {
@@ -82,7 +85,11 @@ function detectFinding(rule: RuleDefinition, normalized: NormalizedListing) {
   const lowerText = normalized.lowerText
   switch (rule.id) {
     case 'payment-before-start':
-      return firstMatch(text, /\b(?:pay|payment|fee|registration fee|training fee|application fee|processing fee)\b[^.!?]{0,80}\b(?:before starting|before you start|today|upfront|fee)\b/i, (_match, start) => !isNegated(lowerText, start))
+      return firstMatch(
+        text,
+        /\b(?:pay|payment|fee|registration fee|training fee|application fee|processing fee)\b[^.!?]{0,80}\b(?:before starting|before you start|today|upfront|fee|required|deposit|gcash|maya)\b|\b(?:registration|training|application|processing)\s+fee\b(?:\s+(?:of|is|for)\b[^.!?]{0,40})?/i,
+        (_match, start) => !isNegated(lowerText, start),
+      )
     case 'personal-recruiter-email':
       return detectPersonalEmail(text)
     case 'vague-company-identity':

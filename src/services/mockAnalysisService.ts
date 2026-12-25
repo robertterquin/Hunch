@@ -11,18 +11,15 @@ function chooseFixture(input: AnalysisInput): AnalysisFixture | undefined {
     if (requestedFixture) return requestedFixture
   }
 
-  const exactFixture = analysisFixtures.find((fixture) => fixture.text.trim() === input.text.trim())
-  if (exactFixture) return exactFixture
+  return analysisFixtures.find((fixture) => fixture.text.trim() === input.text.trim())
+}
 
-  const normalizedText = input.text.toLowerCase()
-  const matchingFixtureId = normalizedText.includes('registration fee') || normalizedText.includes('bank account')
-    ? 'suspicious-01'
-    : normalizedText.includes('school placement') && normalizedText.includes('gmail')
-      ? 'informal-01'
-      : normalizedText.includes('supervisor') && normalizedText.includes('website')
-        ? 'safe-01'
-        : undefined
-  return matchingFixtureId ? getFixtureById(matchingFixtureId) : undefined
+function deriveListingTitle(text: string) {
+  const firstLine = text.split(/\r?\n/).map((line) => line.replace(/\s+/g, ' ').trim()).find(Boolean) ?? ''
+  if (!firstLine) return 'Submitted listing'
+  if (firstLine.length <= 64) return firstLine.replace(/[.!?]+$/, '') || 'Submitted listing'
+  const clipped = firstLine.slice(0, 61).replace(/\s+\S*$/, '').trim()
+  return `${clipped || firstLine.slice(0, 61)}...`
 }
 
 function makeFlags(result: RuleEngineResult) {
@@ -85,7 +82,7 @@ function makeReport(result: RuleEngineResult, options: { fixture?: AnalysisFixtu
   return {
     id: options.id ?? `analysis-${Date.now()}`,
     fixtureId: options.fixture?.id ?? 'custom-listing',
-    listingTitle: options.listingTitle ?? options.fixture?.title ?? 'Submitted listing',
+    listingTitle: options.listingTitle ?? options.fixture?.title ?? deriveListingTitle(options.text),
     sourceUrl: options.sourceUrl,
     sourceType: options.sourceType,
     originalText: options.text,
