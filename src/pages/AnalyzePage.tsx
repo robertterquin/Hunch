@@ -5,7 +5,7 @@ import { AnalysisReportView } from '../components/AnalysisReportView'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useAppState } from '../app/stateContext'
 import { getFixtureById } from '../data/analysisFixtures'
-import { analyzePublicLink } from '../services/linkAnalysisService'
+import { analyzePublicLink, detectSocialPlatform } from '../services/linkAnalysisService'
 import { analyzeListingWithExplanation } from '../services/openaiAnalysisService'
 import type { AnalysisReport, SourceType } from '../types/analysis'
 
@@ -14,9 +14,16 @@ const sourceOptions: Array<{ value: SourceType; label: string }> = [
   { value: 'linkedin', label: 'LinkedIn' },
   { value: 'email', label: 'Email' },
   { value: 'messenger', label: 'Messenger' },
+  { value: 'messenger-forward', label: 'Forwarded message' },
   { value: 'school-group', label: 'School group' },
+  { value: 'school-referral', label: 'School referral' },
+  { value: 'student-group-chat', label: 'Student group chat' },
   { value: 'other', label: 'Other' },
 ]
+
+function pasteSourceType(value: SourceType): SourceType {
+  return sourceOptions.some((option) => option.value === value) ? value : 'other'
+}
 
 type InputMode = 'paste' | 'link'
 type AnalysisStage = 'idle' | 'reading-link' | 'scanning' | 'explaining'
@@ -29,35 +36,8 @@ const analysisStageCopy: Record<Exclude<AnalysisStage, 'idle'>, { label: string;
   explaining: { label: 'Preparing your guidance', detail: 'Turning the checked details into clear next steps.' },
 }
 
-function detectSocialPlatform(url: string): { name: string; sourceType: SourceType } | null {
-  try {
-    const trimmed = url.trim()
-    if (!trimmed) return null
-    const parsed = new URL(trimmed.startsWith('http://') || trimmed.startsWith('https://') ? trimmed : `https://${trimmed}`)
-    const host = parsed.hostname.toLowerCase()
-    if (host.includes('facebook.com') || host.includes('fb.com') || host.includes('fb.watch') || host.includes('fb.me')) {
-      return { name: 'Facebook', sourceType: 'facebook' }
-    }
-    if (host.includes('linkedin.com')) {
-      return { name: 'LinkedIn', sourceType: 'linkedin' }
-    }
-    if (host.includes('instagram.com')) {
-      return { name: 'Instagram', sourceType: 'other' }
-    }
-    if (host.includes('tiktok.com')) {
-      return { name: 'TikTok', sourceType: 'other' }
-    }
-    if (host.includes('twitter.com') || host.includes('x.com')) {
-      return { name: 'X / Twitter', sourceType: 'other' }
-    }
-  } catch {
-    return null
-  }
-  return null
-}
-
 export function AnalyzePage() {
-  const { activeReport, setActiveReport, saveReport, savedReports, toggleChecklistItem, user } = useAppState()
+  const { activeReport, setActiveReport, saveReport, savedReports, toggleChecklistItem, user, isSupabaseConfigured } = useAppState()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const [inputMode, setInputMode] = useState<InputMode>('paste')
@@ -67,6 +47,7 @@ export function AnalyzePage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [analysisStage, setAnalysisStage] = useState<AnalysisStage>('idle')
+  const [isSaving, setIsSaving] = useState(false)
   const [isClearDialogOpen, setIsClearDialogOpen] = useState(false)
   const isAnalyzing = analysisStage !== 'idle'
   const detectedSocial = inputMode === 'link' ? detectSocialPlatform(linkUrl) : null
@@ -90,7 +71,7 @@ export function AnalyzePage() {
     const timer = window.setTimeout(() => {
       setInputMode('paste')
       setText(fixture.text)
-      setSourceType(fixture.sourceType)
+      setSourceType(pasteSourceType(fixture.sourceType))
       setActiveReport(null)
       setNotice(`${fixture.title} is ready for review.`)
     })
@@ -149,7 +130,7 @@ export function AnalyzePage() {
     if (!sample) return
     setInputMode('paste')
     setText(shortSampleListing)
-    setSourceType(sample.sourceType)
+    setSourceType(pasteSourceType(sample.sourceType))
     setActiveReport(null)
     setError('')
     setNotice('A short sample listing is ready. Analyze it to see how Hunch explains the signals.')
@@ -174,18 +155,24 @@ export function AnalyzePage() {
 
   const characterCount = text.length
   const canAnalyze = (inputMode === 'paste' ? text.trim().length >= 40 : Boolean(linkUrl.trim()) && !detectedSocial) && !isAnalyzing
-  const currentStep = isAnalyzing ? 2 : activeReport ? 3 : text.trim() ? 2 : 1
+  const currentStep = activeReport ? 3 : isAnalyzing ? 2 : 1
   const loadingCopy = analysisStage === 'idle' ? null : analysisStageCopy[analysisStage]
   const isCurrentReportSaved = activeReport ? savedReports.some((report) => report.id === activeReport.id) : false
   const handleSave = async () => {
-    if (!activeReport) return
-    if (!user) {
+    if (!activeReport || isSaving) return
+    if (isSupabaseConfigured && !user) {
       navigate('/auth/sign-in')
       return
     }
-    const result = await saveReport(activeReport)
-    if (result.error) setError(result.error)
-    else setNotice('Report saved privately to your account.')
+    setIsSaving(true)
+    setError('')
+    try {
+      const result = await saveReport(activeReport)
+      if (result.error) setError(result.error)
+      else setNotice(isSupabaseConfigured ? 'Report saved privately to your account.' : 'Report saved to this browser session.')
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   return (
@@ -293,7 +280,7 @@ export function AnalyzePage() {
         </aside>
       </section>
 
-      {activeReport && <AnalysisReportView id="analysis-result" report={activeReport} onToggleChecklist={(checklistId) => toggleChecklistItem(activeReport.id, checklistId)} onSave={() => void handleSave()} isSaved={isCurrentReportSaved} />}
+      {activeReport && <AnalysisReportView key={activeReport.id} id="analysis-result" report={activeReport} onToggleChecklist={(checklistId) => toggleChecklistItem(activeReport.id, checklistId)} onSave={() => void handleSave()} isSaved={isCurrentReportSaved} isSaving={isSaving} />}
       <ConfirmDialog open={isClearDialogOpen} title="Clear this listing?" description="This will remove the current listing and its unsaved analysis from this session." confirmLabel="Clear listing" danger onCancel={() => setIsClearDialogOpen(false)} onConfirm={() => { setIsClearDialogOpen(false); resetInput() }} />
     </div>
   )

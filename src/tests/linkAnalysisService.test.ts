@@ -4,7 +4,7 @@ const { analyzeListingWithExplanation } = vi.hoisted(() => ({ analyzeListingWith
 
 vi.mock('../services/openaiAnalysisService', () => ({ analyzeListingWithExplanation }))
 
-import { analyzePublicLink } from '../services/linkAnalysisService'
+import { analyzePublicLink, detectSocialPlatform } from '../services/linkAnalysisService'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -38,5 +38,17 @@ describe('public-link analysis client', () => {
       json: async () => ({ message: 'This page is private. Paste the listing text manually instead.' }),
     }))
     await expect(analyzePublicLink('https://private.example.test/ojt')).rejects.toThrow('Paste the listing text manually instead.')
+  })
+
+  it('matches social platforms on exact or subdomain boundaries without blocking lookalike domains', () => {
+    expect(detectSocialPlatform('https://www.facebook.com/groups/123')).toEqual({ name: 'Facebook', sourceType: 'facebook' })
+    expect(detectSocialPlatform('https://fb.me/post/123')).toEqual({ name: 'Facebook', sourceType: 'facebook' })
+    expect(detectSocialPlatform('https://www.linkedin.com/jobs/view/123')).toEqual({ name: 'LinkedIn', sourceType: 'linkedin' })
+    expect(detectSocialPlatform('https://x.com/recruiter/status/123')).toEqual({ name: 'X / Twitter', sourceType: 'other' })
+    expect(detectSocialPlatform('https://mobile.twitter.com/recruiter/status/123')).toEqual({ name: 'X / Twitter', sourceType: 'other' })
+    expect(detectSocialPlatform('https://jobs.netflix.com/ojt')).toBeNull()
+    expect(detectSocialPlatform('https://careers.dropbox.com/intern')).toBeNull()
+    expect(detectSocialPlatform('https://careers.fedex.com/role')).toBeNull()
+    expect(detectSocialPlatform('https://myfb.com/jobs')).toBeNull()
   })
 })

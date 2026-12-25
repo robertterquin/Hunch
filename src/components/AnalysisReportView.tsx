@@ -14,10 +14,11 @@ interface AnalysisReportViewProps {
   onToggleChecklist?: (checklistId: string) => void
   onSave?: () => void
   isSaved?: boolean
+  isSaving?: boolean
   compact?: boolean
 }
 
-export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSaved = false, compact = false }: AnalysisReportViewProps) {
+export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSaved = false, isSaving = false, compact = false }: AnalysisReportViewProps) {
   const [expandedFlagId, setExpandedFlagId] = useState<string | null>(null)
   const completedCount = report.checklist.filter((item) => item.completed).length
 
@@ -31,6 +32,13 @@ export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSa
             <span className={`risk-pill risk-pill-${report.riskLevel}`}>{report.confidence} confidence</span>
           </div>
           <p className="report-summary">{report.summary}</p>
+          {report.uncertainty && <p className="report-uncertainty">{report.uncertainty}</p>}
+          {report.explanationSource === 'rule-only-fallback' && report.explanationNote && (
+            <p className="report-fallback-note" role="status">
+              <Icon icon="ph:warning-circle" width={14} height={14} aria-hidden="true" />
+              <span>{report.explanationNote}</span>
+            </p>
+          )}
           {report.sourceUrl && <div className="report-source">
             <p className="section-label">Source URL</p>
             <a className="report-source-link" href={report.sourceUrl} target="_blank" rel="noreferrer" title="Open the original public listing">
@@ -94,7 +102,7 @@ export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSa
         </div>
       </div>
 
-      <div className="report-footer"><span className="safety-note"><Icon icon="ph:lock-simple" width={14} height={14} aria-hidden="true" /> A lower score is not a guarantee of safety.</span>{onSave && <button className="button button-primary button-compact" type="button" onClick={onSave} disabled={isSaved}>{isSaved ? 'Report saved' : 'Save report'}</button>}</div>
+      <div className="report-footer"><span className="safety-note"><Icon icon="ph:lock-simple" width={14} height={14} aria-hidden="true" /> A lower score is not a guarantee of safety.</span>{onSave && <button className="button button-primary button-compact" type="button" onClick={onSave} disabled={isSaved || isSaving}>{isSaved ? 'Report saved' : isSaving ? 'Saving...' : 'Save report'}</button>}</div>
     </section>
   )
 }
