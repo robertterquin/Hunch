@@ -54,4 +54,13 @@ describe('rule engine safety behavior', () => {
     expect(empty.confidence).toBe('low')
     expect(empty.missingInformation).toContain('listing text')
   })
+
+  it('avoids false positives for flexible schedule and transparent monthly allowance in structured listings', () => {
+    const structured = runRuleEngine('Brightline Digital Services offers a Web Operations OJT under supervisor Ana Reyes. Students will assist with testing and documentation for 400 hours with a flexible schedule. Allowance: PHP 5,000 per month. Apply at https://brightline.example/careers.')
+    expect(structured.findings.map((finding) => finding.category)).not.toContain('vague-role')
+    expect(structured.findings.map((finding) => finding.category)).not.toContain('unrealistic-compensation')
+
+    const promotional = runRuleEngine('URGENT: OJT students needed for easy online office work. Earn PHP 25,000/month. Pay a PHP 1,000 training fee today.')
+    expect(promotional.findings.map((finding) => finding.category)).toContain('unrealistic-compensation')
+  })
 })

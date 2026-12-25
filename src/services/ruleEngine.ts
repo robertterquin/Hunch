@@ -64,6 +64,11 @@ function hasNamedOrganization(text: string) {
   return /\b(?:inc\.?|llc|ltd\.?|corporation|services|lab|studio|agency|university|college)\b/i.test(text) || /https?:\/\/[^\s/]+/i.test(text)
 }
 
+function hasStructuredRoleContext(text: string) {
+  return /\b(?:supervisor|mentor|responsibilit|hours?\b|team|department|under\s+the)\b/i.test(text)
+    && /\b(?:develop|design|test|documentation|support|assist|engineer|analyst|interns?\s+will|students?\s+will)\b/i.test(text)
+}
+
 function detectPersonalEmail(text: string) {
   const emails = [...text.matchAll(personalEmailPattern)]
   if (emails.length === 0 || (hasOfficialPath(text) && hasNamedOrganization(text))) return null
@@ -83,9 +88,17 @@ function detectFinding(rule: RuleDefinition, normalized: NormalizedListing) {
     case 'vague-company-identity':
       return firstMatch(text, /\b(?:our\s+)?company name(?: and website)?\s+(?:will be shared|not provided)[^.!?]*[.!?]?|\b(?:our|the)\s+(?:growing|leading|new|local)?\s*company\b(?!\s+name)|\b(?:no|without)\s+(?:company|organization)\s+(?:name|details)\b/i)
     case 'vague-role-details':
-      return firstMatch(text, /\boffice work and online tasks,\s*flexible schedule\b|\boffice work and online tasks\b|\beasy\s+online\s+office\s+work\b|\bsimple\s+online\s+office\s+work\b|\bflexible schedule\b/i)
+      return firstMatch(
+        text,
+        /\boffice work and online tasks,\s*flexible schedule\b|\boffice work and online tasks\b|\beasy\s+online\s+office\s+work\b|\bsimple\s+online\s+office\s+work\b|\bflexible schedule\b/i,
+        (match) => !/^flexible schedule$/i.test(match[0]) || !hasStructuredRoleContext(text),
+      )
     case 'unclear-compensation':
-      return firstMatch(text, /\b(?:earn|make|salary|allowance|pay)\b[^.!?]{0,80}\b(?:guaranteed|per month|monthly)\b/i)
+      return firstMatch(
+        text,
+        /\b(?:earn|make|salary|allowance|pay)\b[^.!?]{0,80}\bguaranteed\b|\b(?:earn|make)\b[^.!?]{0,80}(?:\b(?:per month|monthly|per week|weekly)\b|\/\s*(?:month|mo|week|wk)\b)|\b(?:salary|allowance|pay)\b[^.!?]{0,80}(?:\b(?:per month|monthly)\b|\/\s*(?:month|mo)\b)/i,
+        (match) => /\b(?:guaranteed|earn|make)\b/i.test(match[0]) || !hasStructuredRoleContext(text),
+      )
     case 'urgency-pressure':
       return firstMatch(text, /\burgent!+|\b(?:instant hiring|limited slots available|limited slot available|limited slots?|no interview|apply today|today before)\b/i)
     case 'chat-only-application':
