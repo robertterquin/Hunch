@@ -38,6 +38,9 @@ describe('saved report filtering and sorting', () => {
     const byUrl = filterAndSortSavedReports(reports, { query: 'brightline.example', risk: 'all', source: 'all', dateRange: 'all', sort: 'newest', now })
     expect(byUrl.map((r) => r.id)).toEqual(['rep-safe'])
 
+    const bySummary = filterAndSortSavedReports(reports, { query: 'several visible warning signals', risk: 'all', source: 'all', dateRange: 'all', sort: 'newest', now })
+    expect(bySummary.map((r) => r.id)).toEqual(['rep-high'])
+
     const byRisk = filterAndSortSavedReports(reports, { query: '', risk: 'high-risk', source: 'all', dateRange: 'all', sort: 'newest', now })
     expect(byRisk.map((r) => r.id)).toEqual(['rep-high'])
 

@@ -39,7 +39,7 @@ const analysisStageCopy: Record<Exclude<AnalysisStage, 'idle'>, { label: string;
 export function AnalyzePage() {
   const { activeReport, setActiveReport, saveReport, savedReports, toggleChecklistItem, user, isSupabaseConfigured } = useAppState()
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [inputMode, setInputMode] = useState<InputMode>('paste')
   const [text, setText] = useState('')
   const [linkUrl, setLinkUrl] = useState('')
@@ -74,9 +74,10 @@ export function AnalyzePage() {
       setSourceType(pasteSourceType(fixture.sourceType))
       setActiveReport(null)
       setNotice(`${fixture.title} is ready for review.`)
+      setSearchParams({}, { replace: true })
     })
     return () => window.clearTimeout(timer)
-  }, [searchParams, setActiveReport])
+  }, [searchParams, setActiveReport, setSearchParams])
 
   const showReport = (nextReport: AnalysisReport) => {
     setActiveReport(nextReport)

@@ -15,7 +15,7 @@ export function filterAndSortSavedReports(savedReports: AnalysisReport[], option
   const queryText = options.query.trim().toLowerCase()
   const minimumDate = options.dateRange === 'all' ? null : new Date(options.now - Number(options.dateRange) * 24 * 60 * 60 * 1000)
   const filtered = savedReports.filter((report) => {
-    const matchesQuery = !queryText || [reportTitle(report), report.originalText, report.sourceUrl ?? '', sourceLabels[report.sourceType]].some((value) => value.toLowerCase().includes(queryText))
+    const matchesQuery = !queryText || [reportTitle(report), report.summary, report.originalText, report.sourceUrl ?? '', sourceLabels[report.sourceType]].some((value) => value.toLowerCase().includes(queryText))
     const matchesDate = !minimumDate || new Date(report.createdAt) >= minimumDate
     return matchesQuery && matchesDate && (options.risk === 'all' || report.riskLevel === options.risk) && (options.source === 'all' || report.sourceType === options.source)
   })

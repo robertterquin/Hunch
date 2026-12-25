@@ -5,7 +5,7 @@ import { validateEmail, validatePassword, validateSignIn, validateSignUp } from 
 
 export function useAuthForm() {
   const { mode = 'sign-in' } = useParams()
-  const { activeReport, savedReports, user, isAuthLoading, signIn, signUp, requestPasswordReset, updatePassword, saveReport } = useAppState()
+  const { activeReport, savedReports, user, isAuthLoading, isSupabaseConfigured, signIn, signUp, requestPasswordReset, updatePassword, saveReport } = useAppState()
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -39,7 +39,7 @@ export function useAuthForm() {
   }
 
   return {
-    activeReport, user, displayName, setDisplayName, email, setEmail, password, setPassword, confirmPassword, setConfirmPassword,
+    activeReport, user, isSupabaseConfigured, displayName, setDisplayName, email, setEmail, password, setPassword, confirmPassword, setConfirmPassword,
     error, message, isSubmitting, authMode, isRecovery, title, submit,
     submitLabel: isRecovery ? 'Update password' : authMode === 'sign-up' ? 'Create account' : authMode === 'reset' ? 'Send reset email' : 'Sign in',
     showSignedIn: Boolean(user) && !isRecovery,
