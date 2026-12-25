@@ -24,7 +24,8 @@ To create the database objects, run `supabase/master.sql` in the Supabase SQL Ed
 ```bash
 npm run dev       # Start the local development server
 npm run lint      # Run ESLint
-npm run test      # Run rule and fixture tests
+npm run test      # Run unit, API, and fixture tests
+npm run test:e2e  # Run browser E2E smoke checks against the production build
 npm run typecheck # Run the TypeScript project check
 npm run build     # Run typecheck and create a production build
 npm run preview   # Preview the production build locally

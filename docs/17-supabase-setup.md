@@ -27,7 +27,7 @@ Run [`supabase/master.sql`](../supabase/master.sql) in the Supabase SQL Editor. 
 - the Phase 9 AI explanation fields on saved reports
 - the optional Phase 11 `analyses.source_url` field for saved public-link reports
 
-The numbered files in `supabase/migrations/` remain the historical migration record. Use `master.sql` for manual Supabase Dashboard setup; do not run both approaches on a fresh project.
+Use `supabase/master.sql` as the single idempotent schema script in the Supabase SQL Editor. It creates all tables, indexes, and policies on a fresh project and upgrades older setups safely.
 
 The browser anon key cannot run migrations. A project owner must execute the migration in the dashboard or through a separately authenticated Supabase CLI workflow.
 
