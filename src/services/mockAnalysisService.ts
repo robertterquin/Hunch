@@ -75,6 +75,9 @@ function summaryFor(result: RuleEngineResult) {
 
 function uncertaintyFor(result: RuleEngineResult) {
   if (result.missingInformation.length === 0) return 'This estimate is based on the visible details in the submitted post.'
+  if (result.confidence === 'high') {
+    return `Strong visible signals were found, though the post does not provide ${result.missingInformation.slice(0, 2).join(' or ')}.`
+  }
   return `This estimate has ${result.confidence} confidence because the post does not provide ${result.missingInformation.slice(0, 2).join(' or ')}.`
 }
 
