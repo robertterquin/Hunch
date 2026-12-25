@@ -20,7 +20,8 @@ interface SharedLimiter {
 const storeKey = '__hunchRateLimitBuckets'
 const sharedLimiters = new Map<string, SharedLimiter>()
 const MAX_FALLBACK_BUCKETS = 10_000
-let sharedLimiterStatus: 'unknown' | 'available' | 'unavailable' = 'unknown'
+const SHARED_LIMITER_COOLDOWN_MS = 60_000
+let sharedLimiterRetryAt = 0
 
 function buckets() {
   const globalStore = globalThis as typeof globalThis & { [storeKey]?: Map<string, Bucket> }
@@ -55,7 +56,7 @@ function pruneFallbackBuckets(now: number) {
 function getSharedLimiter(options: RateLimitOptions) {
   const url = process.env.UPSTASH_REDIS_REST_URL
   const token = process.env.UPSTASH_REDIS_REST_TOKEN
-  if (!url || !token || sharedLimiterStatus === 'unavailable') return null
+  if (!url || !token || Date.now() < sharedLimiterRetryAt) return null
 
   const key = `${options.prefix}:${options.limit}:${options.windowMs}`
   const existing = sharedLimiters.get(key)
@@ -69,10 +70,9 @@ function getSharedLimiter(options: RateLimitOptions) {
       prefix: `hunch:${options.prefix}`,
     })
     sharedLimiters.set(key, limiter)
-    sharedLimiterStatus = 'available'
     return limiter
   } catch {
-    sharedLimiterStatus = 'unavailable'
+    sharedLimiterRetryAt = Date.now() + SHARED_LIMITER_COOLDOWN_MS
     return null
   }
 }
@@ -115,7 +115,7 @@ export async function consumeRateLimit(request: VercelRequest, options: RateLimi
         retryAfterSeconds: Math.max(1, Math.ceil((result.reset - Date.now()) / 1000)),
       }
     } catch {
-      sharedLimiterStatus = 'unavailable'
+      sharedLimiterRetryAt = Date.now() + SHARED_LIMITER_COOLDOWN_MS
     }
   }
   return consumeFallback(request, options)
@@ -132,5 +132,5 @@ export function sendRateLimited(response: VercelResponse, retryAfterSeconds: num
 export function resetRateLimitForTests() {
   buckets().clear()
   sharedLimiters.clear()
-  sharedLimiterStatus = 'unknown'
+  sharedLimiterRetryAt = 0
 }

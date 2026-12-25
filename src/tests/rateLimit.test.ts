@@ -27,6 +27,7 @@ const request = { headers: { 'x-forwarded-for': '203.0.113.10' } } as unknown as
 const options = { prefix: 'test', limit: 2, windowMs: 60_000 }
 
 afterEach(() => {
+  vi.useRealTimers()
   delete process.env.UPSTASH_REDIS_REST_URL
   delete process.env.UPSTASH_REDIS_REST_TOKEN
   state.calls = 0
@@ -45,12 +46,24 @@ describe('shared rate limiting', () => {
     expect(state.calls).toBe(3)
   })
 
-  it('falls back locally when the shared provider fails', async () => {
+  it('falls back locally when the shared provider fails and recovers after cooldown', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-07-18T12:00:00.000Z'))
     process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example.test'
     process.env.UPSTASH_REDIS_REST_TOKEN = 'test-token'
     state.shouldFail = true
 
     await expect(consumeRateLimit(request, options)).resolves.toMatchObject({ allowed: true })
     expect(state.calls).toBe(1)
+
+    // Within cooldown window, local fallback handles the request without hammering Upstash.
+    state.shouldFail = false
+    await expect(consumeRateLimit(request, options)).resolves.toMatchObject({ allowed: true })
+    expect(state.calls).toBe(1)
+
+    // After the 60s cooldown, the shared limiter resumes automatically.
+    vi.advanceTimersByTime(60_001)
+    await expect(consumeRateLimit(request, options)).resolves.toMatchObject({ allowed: true })
+    expect(state.calls).toBe(2)
   })
 })

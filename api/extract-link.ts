@@ -88,7 +88,7 @@ export function isBlockedIpAddress(address: string) {
 }
 
 function isWalledGardenHost(host: string) {
-  return /(?:^|\.)(?:facebook\.com|fb\.com|fb\.watch|fb\.me|instagram\.com|linkedin\.com|tiktok\.com)$/i.test(host)
+  return /(?:^|\.)(?:facebook\.com|fb\.com|fb\.watch|fb\.me|instagram\.com|linkedin\.com|tiktok\.com|twitter\.com|x\.com)$/i.test(host)
 }
 
 export function parsePublicUrl(input: string) {
@@ -106,17 +106,18 @@ export function parsePublicUrl(input: string) {
     throw new LinkExtractionError('UNSAFE_URL', 400, 'Use a standard public website link without credentials or a custom port.')
   }
   const host = url.hostname.toLowerCase()
+  const ipCandidate = host.replace(/^\[|\]$/g, '')
   if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
     throw new LinkExtractionError('BLOCKED_HOST', 400, 'That link points to a private or local address and cannot be analyzed.')
   }
-  if (isIP(host) && isBlockedIpAddress(host)) {
+  if (isIP(ipCandidate) && isBlockedIpAddress(ipCandidate)) {
     throw new LinkExtractionError('BLOCKED_ADDRESS', 400, 'That link points to a private or reserved address and cannot be analyzed.')
   }
   if (isWalledGardenHost(host)) {
     throw new LinkExtractionError(
       'LOGIN_REQUIRED',
       422,
-      'Social media links (such as Facebook or LinkedIn) require a login and cannot be read directly via link. Paste the listing text manually instead.'
+      'Social media links (such as Facebook, LinkedIn, or X) require a login and cannot be read directly via link. Paste the listing text manually instead.'
     )
   }
   url.hash = ''

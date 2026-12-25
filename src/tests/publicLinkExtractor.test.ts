@@ -29,6 +29,9 @@ describe('public-link extractor safeguards', () => {
     expect(() => parsePublicUrl('file:///listing.html')).toThrow(LinkExtractionError)
     expect(() => parsePublicUrl('http://localhost/listing')).toThrow(LinkExtractionError)
     expect(() => parsePublicUrl('http://192.168.1.5/listing')).toThrow(LinkExtractionError)
+    expect(() => parsePublicUrl('http://[::1]/listing')).toThrow(expect.objectContaining({ code: 'BLOCKED_ADDRESS', status: 400 }))
+    expect(() => parsePublicUrl('http://[fd00::1]/listing')).toThrow(expect.objectContaining({ code: 'BLOCKED_ADDRESS', status: 400 }))
+    expect(() => parsePublicUrl('http://[::ffff:127.0.0.1]/listing')).toThrow(expect.objectContaining({ code: 'BLOCKED_ADDRESS', status: 400 }))
     expect(isBlockedIpAddress('127.0.0.1')).toBe(true)
     expect(isBlockedIpAddress('169.254.169.254')).toBe(true)
     expect(isBlockedIpAddress('::1')).toBe(true)
@@ -38,13 +41,21 @@ describe('public-link extractor safeguards', () => {
     expect(isBlockedIpAddress('8.8.8.8')).toBe(false)
   })
 
-  it('rejects login-walled social platforms like Facebook and LinkedIn', () => {
+  it('rejects login-walled social platforms while allowing similarly named domains', () => {
     expect(() => parsePublicUrl('https://www.facebook.com/groups/123/posts/456')).toThrowError(
       /require a login and cannot be read directly/
     )
     expect(() => parsePublicUrl('https://linkedin.com/jobs/view/123')).toThrowError(
       /require a login and cannot be read directly/
     )
+    expect(() => parsePublicUrl('https://x.com/hunch/status/123')).toThrow(
+      expect.objectContaining({ code: 'LOGIN_REQUIRED', status: 422 })
+    )
+    expect(() => parsePublicUrl('https://mobile.twitter.com/hunch/status/123')).toThrow(
+      expect.objectContaining({ code: 'LOGIN_REQUIRED', status: 422 })
+    )
+    expect(parsePublicUrl('https://jobs.netflix.com/ojt').hostname).toBe('jobs.netflix.com')
+    expect(parsePublicUrl('https://careers.dropbox.com/intern').hostname).toBe('careers.dropbox.com')
   })
 
   it('extracts readable HTML and rejects pages outside the analysis text range', () => {
