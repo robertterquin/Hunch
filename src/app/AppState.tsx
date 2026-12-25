@@ -55,12 +55,23 @@ export function AppStateProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     if (!isSupabaseConfigured) return
     let mounted = true
+    let requestSeq = 0
+    const loadReports = async (userId: string) => {
+      const seq = ++requestSeq
+      try {
+        const reports = await fetchSavedReports(userId)
+        if (mounted && seq === requestSeq) setSavedReports(reports)
+      } catch {
+        if (mounted && seq === requestSeq) setSavedReports([])
+      }
+    }
     const hydrate = async () => {
       try {
         const currentUser = await getCurrentUser()
         if (!mounted) return
         setUser(currentUser)
-        setSavedReports(currentUser ? await fetchSavedReports(currentUser.id) : [])
+        if (currentUser) await loadReports(currentUser.id)
+        else setSavedReports([])
       } catch {
         if (mounted) setSavedReports([])
       } finally {
@@ -69,9 +80,13 @@ export function AppStateProvider({ children }: PropsWithChildren) {
     }
     void hydrate()
     const unsubscribe = subscribeToAuthChanges((nextUser) => {
+      if (!mounted) return
       setUser(nextUser)
-      if (nextUser) void fetchSavedReports(nextUser.id).then(setSavedReports).catch(() => setSavedReports([]))
-      else setSavedReports([])
+      if (nextUser) void loadReports(nextUser.id)
+      else {
+        requestSeq += 1
+        setSavedReports([])
+      }
     })
     return () => { mounted = false; unsubscribe() }
   }, [])
@@ -121,14 +136,36 @@ export function AppStateProvider({ children }: PropsWithChildren) {
       return {}
     },
     toggleChecklistItem: (analysisId, checklistId) => {
-      const update = (report: AnalysisReport) => report.id === analysisId
-        ? { ...report, checklist: report.checklist.map((item) => item.id === checklistId ? { ...item, completed: !item.completed } : item) }
+      const applyValue = (report: AnalysisReport, nextCompleted: boolean) => report.id === analysisId
+        ? { ...report, checklist: report.checklist.map((item) => item.id === checklistId ? { ...item, completed: nextCompleted } : item) }
         : report
-      setSavedReports((current) => current.map(update))
-      setActiveReport(activeReport && update(activeReport))
-      const savedReport = savedReports.find((report) => report.id === analysisId)
-      const checklistItem = savedReport?.checklist.find((item) => item.id === checklistId)
-      if (isSupabaseConfigured && user && checklistItem) void updateSavedChecklistItem(checklistId, !checklistItem.completed)
+      const sourceReport = savedReports.find((report) => report.id === analysisId)
+        ?? (activeReport?.id === analysisId ? activeReport : undefined)
+      const currentItem = sourceReport?.checklist.find((item) => item.id === checklistId)
+      if (!currentItem) return
+      const nextCompleted = !currentItem.completed
+      const previousCompleted = currentItem.completed
+
+      setSavedReports((current) => current.map((report) => applyValue(report, nextCompleted)))
+      setActiveReportState((current) => {
+        if (!current) return null
+        const updated = applyValue(current, nextCompleted)
+        try { sessionStorage.setItem('hunch.active-report', JSON.stringify(updated)) } catch { /* optional */ }
+        return updated
+      })
+
+      const isSavedReport = savedReports.some((report) => report.id === analysisId)
+      if (isSupabaseConfigured && user && isSavedReport) {
+        void updateSavedChecklistItem(checklistId, nextCompleted).catch(() => {
+          setSavedReports((current) => current.map((report) => applyValue(report, previousCompleted)))
+          setActiveReportState((current) => {
+            if (!current) return null
+            const reverted = applyValue(current, previousCompleted)
+            try { sessionStorage.setItem('hunch.active-report', JSON.stringify(reverted)) } catch { /* optional */ }
+            return reverted
+          })
+        })
+      }
     },
     signUp: async (displayName, email, password) => {
       try {

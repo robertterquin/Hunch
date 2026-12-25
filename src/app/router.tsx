@@ -11,6 +11,7 @@ const pages = {
   SavedAnalysisPage: lazy(() => import('../pages/SavedAnalysisPage').then((module) => ({ default: module.SavedAnalysisPage }))),
   SavedPage: lazy(() => import('../pages/SavedPage').then((module) => ({ default: module.SavedPage }))),
   SettingsPage: lazy(() => import('../pages/SettingsPage').then((module) => ({ default: module.SettingsPage }))),
+  NotFoundPage: lazy(() => import('../pages/NotFoundPage').then((module) => ({ default: module.NotFoundPage }))),
 }
 
 export const router = createBrowserRouter([
@@ -28,6 +29,7 @@ export const router = createBrowserRouter([
       { path: 'checklist', element: <pages.ChecklistPage /> },
       { path: 'settings', element: <pages.SettingsPage /> },
       { path: 'auth/:mode', element: <pages.AuthPage /> },
+      { path: '*', element: <pages.NotFoundPage /> },
     ],
   },
 ])

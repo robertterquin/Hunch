@@ -69,14 +69,14 @@ export function AppShell() {
       </main>
 
       <nav className="mobile-nav" aria-label="Mobile navigation">
-        {navigation.slice(0, 4).map(({ label, to, icon }) => (
+        {navigation.map(({ label, to, icon }) => (
           <NavLink
             key={to}
             to={to}
             className={({ isActive }) => `mobile-nav-link${isActive ? ' active' : ''}`}
           >
             <Icon icon={icon} width="18" height="18" aria-hidden="true" />
-            <span>{label}</span>
+            <span>{label === 'Scam Guide' ? 'Guide' : label}</span>
           </NavLink>
         ))}
       </nav>

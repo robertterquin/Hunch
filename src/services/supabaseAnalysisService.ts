@@ -144,7 +144,7 @@ export async function signInWithPassword(email: string, password: string) {
 
 export async function sendPasswordReset(email: string) {
   const client = requireClient()
-  const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + '/auth/reset' })
+  const { error } = await client.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin + '/auth/reset' })
   if (error) throw error
 }
 

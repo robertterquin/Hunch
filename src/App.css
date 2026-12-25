@@ -334,7 +334,7 @@ p.muted-copy { margin: 0; }
   .topbar { gap: 16px; padding: 0 18px; }
   .desktop-nav { display: none; }
   .topbar-actions { margin-left: auto; }
-  .account-link { display: none; }
+  .account-name { max-width: 120px; }
   .app-main { padding: 28px 18px calc(96px + env(safe-area-inset-bottom)); scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   .page-heading { display: grid; align-items: start; }
   .page-heading > .page-actions { margin-bottom: 0; }
@@ -344,8 +344,8 @@ p.muted-copy { margin: 0; }
   .foundation-grid, .analyzer-layout, .report-grid, .support-grid, .saved-layout, .guide-detail-grid, .full-checklist, .checklist-depth-grid { grid-template-columns: 1fr; }
   .workflow-steps { grid-template-columns: 1fr; }
   .filter-row-secondary { grid-template-columns: 1fr; }
-  .mobile-nav { position: fixed; right: 0; bottom: 0; left: 0; z-index: 10; display: grid; grid-template-columns: repeat(4, 1fr); padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--color-border); background: rgba(11, 16, 32, 0.98); }
-  .mobile-nav-link { display: grid; justify-items: center; gap: 4px; padding: 6px 4px; border-radius: 6px; font-size: 10px; }
+  .mobile-nav { position: fixed; right: 0; bottom: 0; left: 0; z-index: 10; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 8px 6px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--color-border); background: rgba(11, 16, 32, 0.98); }
+  .mobile-nav-link { display: grid; justify-items: center; gap: 4px; padding: 6px 2px; border-radius: 6px; font-size: 10px; white-space: nowrap; }
   .mobile-nav-link svg { width: 17px; height: 17px; }
   .brand-logo { width: 112px; height: 31px; }
 }

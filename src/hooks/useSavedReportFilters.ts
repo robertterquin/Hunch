@@ -9,7 +9,11 @@ export function useSavedReportFilters(savedReports: AnalysisReport[]) {
   const [source, setSource] = useState('all')
   const [dateRange, setDateRange] = useState('all')
   const [sort, setSort] = useState('newest')
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [rawSelectedIds, setSelectedIds] = useState<string[]>([])
+  const selectedIds = useMemo(() => {
+    const validIds = new Set(savedReports.map((report) => report.id))
+    return rawSelectedIds.filter((id) => validIds.has(id))
+  }, [rawSelectedIds, savedReports])
   const availableSources = useMemo(() => [...new Set(savedReports.map((report) => report.sourceType))].sort((left, right) => sourceLabels[left].localeCompare(sourceLabels[right])), [savedReports])
   const visibleReports = useMemo(() => {
     const queryText = query.trim().toLowerCase()
