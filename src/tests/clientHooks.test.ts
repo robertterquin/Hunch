@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest'
+import { getFixtureById } from '../data/analysisFixtures'
+import { generalChecklistStorageKey } from '../data/supportContent'
+import { readGeneralChecklist, toggleChecklistEntry } from '../hooks/useGeneralChecklist'
+import { filterAndSortSavedReports, pruneSelectedIds } from '../hooks/useSavedReportFilters'
+import { createMockReport } from '../services/mockAnalysisService'
+import type { AnalysisReport } from '../types/analysis'
+
+function makeSampleReports(): AnalysisReport[] {
+  const safe = getFixtureById('safe-01')!
+  const suspicious = getFixtureById('suspicious-01')!
+  const informal = getFixtureById('informal-01')!
+  return [
+    createMockReport(safe, {
+      id: 'rep-safe',
+      createdAt: '2026-07-18T10:00:00.000Z',
+      sourceType: 'public-link',
+      sourceUrl: 'https://brightline.example/careers',
+    }),
+    createMockReport(suspicious, {
+      id: 'rep-high',
+      createdAt: '2026-07-10T10:00:00.000Z',
+      sourceType: 'messenger-forward',
+    }),
+    createMockReport(informal, {
+      id: 'rep-informal',
+      createdAt: '2026-05-01T10:00:00.000Z',
+      sourceType: 'school-group',
+    }),
+  ]
+}
+
+describe('saved report filtering and sorting', () => {
+  const reports = makeSampleReports()
+  const now = new Date('2026-07-19T00:00:00.000Z').getTime()
+
+  it('filters by query, risk level, source type, and date window', () => {
+    const byUrl = filterAndSortSavedReports(reports, { query: 'brightline.example', risk: 'all', source: 'all', dateRange: 'all', sort: 'newest', now })
+    expect(byUrl.map((r) => r.id)).toEqual(['rep-safe'])
+
+    const byRisk = filterAndSortSavedReports(reports, { query: '', risk: 'high-risk', source: 'all', dateRange: 'all', sort: 'newest', now })
+    expect(byRisk.map((r) => r.id)).toEqual(['rep-high'])
+
+    const bySource = filterAndSortSavedReports(reports, { query: '', risk: 'all', source: 'school-group', dateRange: 'all', sort: 'newest', now })
+    expect(bySource.map((r) => r.id)).toEqual(['rep-informal'])
+
+    const last7Days = filterAndSortSavedReports(reports, { query: '', risk: 'all', source: 'all', dateRange: '7', sort: 'newest', now })
+    expect(last7Days.map((r) => r.id)).toEqual(['rep-safe'])
+
+    const last30Days = filterAndSortSavedReports(reports, { query: '', risk: 'all', source: 'all', dateRange: '30', sort: 'newest', now })
+    expect(last30Days.map((r) => r.id)).toEqual(['rep-safe', 'rep-high'])
+  })
+
+  it('sorts by newest, oldest, highest risk, and lowest risk', () => {
+    expect(filterAndSortSavedReports(reports, { query: '', risk: 'all', source: 'all', dateRange: 'all', sort: 'newest', now }).map((r) => r.id))
+      .toEqual(['rep-safe', 'rep-high', 'rep-informal'])
+    expect(filterAndSortSavedReports(reports, { query: '', risk: 'all', source: 'all', dateRange: 'all', sort: 'oldest', now }).map((r) => r.id))
+      .toEqual(['rep-informal', 'rep-high', 'rep-safe'])
+    expect(filterAndSortSavedReports(reports, { query: '', risk: 'all', source: 'all', dateRange: 'all', sort: 'highest-risk', now })[0]?.id)
+      .toBe('rep-high')
+    expect(filterAndSortSavedReports(reports, { query: '', risk: 'all', source: 'all', dateRange: 'all', sort: 'lowest-risk', now })[0]?.id)
+      .toBe('rep-safe')
+  })
+
+  it('prunes deleted or stale report IDs from selection', () => {
+    expect(pruneSelectedIds(['rep-safe', 'deleted-id', 'rep-high'], reports)).toEqual(['rep-safe', 'rep-high'])
+  })
+})
+
+describe('general checklist storage helpers', () => {
+  it('reads valid string arrays and safely recovers from invalid or non-array storage values', () => {
+    const validStorage = { getItem: (key: string) => key === generalChecklistStorageKey ? JSON.stringify(['Item A', 42, 'Item B']) : null }
+    expect(readGeneralChecklist(validStorage)).toEqual(['Item A', 'Item B'])
+
+    const malformedStorage = { getItem: () => '{bad json' }
+    expect(readGeneralChecklist(malformedStorage)).toEqual([])
+
+    const nonArrayStorage = { getItem: () => JSON.stringify({ completed: true }) }
+    expect(readGeneralChecklist(nonArrayStorage)).toEqual([])
+  })
+
+  it('toggles checklist items without mutating the original array', () => {
+    const initial = ['Verify website']
+    const added = toggleChecklistEntry(initial, 'Check email')
+    expect(initial).toEqual(['Verify website'])
+    expect(added).toEqual(['Verify website', 'Check email'])
+    expect(toggleChecklistEntry(added, 'Verify website')).toEqual(['Check email'])
+  })
+})

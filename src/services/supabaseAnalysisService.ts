@@ -54,7 +54,7 @@ function requireClient() {
   return supabase
 }
 
-function saveErrorMessage(error: { message?: string } | null) {
+export function formatSaveErrorMessage(error: { message?: string } | null) {
   const message = error?.message ?? ''
   if (/source_url/i.test(message) && /(column|schema cache|could not find)/i.test(message)) {
     return 'Account storage needs the latest database update before public-link reports can be saved. Run the latest database setup script, then try again.'
@@ -62,7 +62,7 @@ function saveErrorMessage(error: { message?: string } | null) {
   return message || 'The report could not be saved.'
 }
 
-function mapReport(row: AnalysisRow): AnalysisReport {
+export function mapAnalysisRow(row: AnalysisRow): AnalysisReport {
   return {
     id: row.id,
     fixtureId: `saved-${row.id}`,
@@ -164,7 +164,7 @@ export async function fetchSavedReports(userId: string): Promise<AnalysisReport[
   const client = requireClient()
   const { data, error } = await client.from('analyses').select('*, red_flags(*), checklist_items(*)').eq('user_id', userId).order('created_at', { ascending: false })
   if (error) throw error
-  return (data as AnalysisRow[]).map(mapReport)
+  return (data as AnalysisRow[]).map(mapAnalysisRow)
 }
 
 export async function saveAnalysisReport(report: AnalysisReport, userId: string): Promise<AnalysisReport> {
@@ -189,7 +189,7 @@ export async function saveAnalysisReport(report: AnalysisReport, userId: string)
   }
   const payloadWithSourceUrl = report.sourceUrl ? { ...analysisPayload, source_url: report.sourceUrl } : analysisPayload
   const { data: analysis, error: analysisError } = await client.from('analyses').insert(payloadWithSourceUrl).select().single()
-  if (analysisError) throw new Error(saveErrorMessage(analysisError))
+  if (analysisError) throw new Error(formatSaveErrorMessage(analysisError))
 
   if (report.flags.length > 0) {
     const { error: flagsError } = await client.from('red_flags').insert(report.flags.map((flag) => ({
