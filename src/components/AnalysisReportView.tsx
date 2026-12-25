@@ -15,15 +15,14 @@ interface AnalysisReportViewProps {
   onSave?: () => void
   isSaved?: boolean
   isSaving?: boolean
-  compact?: boolean
 }
 
-export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSaved = false, isSaving = false, compact = false }: AnalysisReportViewProps) {
+export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSaved = false, isSaving = false }: AnalysisReportViewProps) {
   const [expandedFlagId, setExpandedFlagId] = useState<string | null>(null)
   const completedCount = report.checklist.filter((item) => item.completed).length
 
   return (
-    <section id={id} className={`panel report-panel risk-${report.riskLevel}${compact ? ' report-compact' : ''}`} aria-labelledby={`report-${report.id}`}>
+    <section id={id} className={`panel report-panel risk-${report.riskLevel}`} aria-labelledby={`report-${report.id}`}>
       <div className="report-header">
         <div>
           <p className="eyebrow eyebrow-with-mark"><Icon icon="ph:sparkle" width={13} height={13} aria-hidden="true" />Check result</p>
