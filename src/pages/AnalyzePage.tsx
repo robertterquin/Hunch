@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Icon } from '@iconify/react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { AnalysisReportView } from '../components/AnalysisReportView'
@@ -40,8 +40,10 @@ export function AnalyzePage() {
   const { activeReport, setActiveReport, saveReport, savedReports, toggleChecklistItem, user, isSupabaseConfigured } = useAppState()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const formRef = useRef<HTMLFormElement>(null)
   const [inputMode, setInputMode] = useState<InputMode>('paste')
   const [text, setText] = useState('')
+  const [previousText, setPreviousText] = useState<string | null>(null)
   const [linkUrl, setLinkUrl] = useState('')
   const [sourceType, setSourceType] = useState<SourceType>('facebook')
   const [error, setError] = useState('')
@@ -52,12 +54,20 @@ export function AnalyzePage() {
   const isAnalyzing = analysisStage !== 'idle'
   const detectedSocial = inputMode === 'link' ? detectSocialPlatform(linkUrl) : null
 
+  const switchMode = (nextMode: InputMode) => {
+    setInputMode(nextMode)
+    setError('')
+    setNotice('')
+    setPreviousText(null)
+  }
+
   const switchToPaste = (targetSource?: SourceType, platformName?: string) => {
     setInputMode('paste')
     if (targetSource) {
       setSourceType(targetSource)
     }
     setError('')
+    setPreviousText(null)
     setNotice(platformName ? `Switched to Paste mode for ${platformName}. Paste your post text below.` : 'Switched to Paste mode.')
     window.requestAnimationFrame(() => {
       document.getElementById('listing')?.focus()
@@ -71,6 +81,7 @@ export function AnalyzePage() {
     const timer = window.setTimeout(() => {
       setInputMode('paste')
       setText(fixture.text)
+      setPreviousText(null)
       setSourceType(pasteSourceType(fixture.sourceType))
       setActiveReport(null)
       setNotice(`${fixture.title} is ready for review.`)
@@ -81,9 +92,13 @@ export function AnalyzePage() {
 
   const showReport = (nextReport: AnalysisReport) => {
     setActiveReport(nextReport)
-    setNotice('Your result is ready. Review the signals and next steps before applying.')
+    setPreviousText(null)
+    setNotice('Check complete. Review the highlighted phrases and next steps below.')
     window.requestAnimationFrame(() => {
-      document.getElementById('analysis-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      const resultHeading = document.getElementById(`report-${nextReport.id}`)
+      const resultPanel = document.getElementById('analysis-result')
+      resultPanel?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      resultHeading?.focus({ preventScroll: true })
     })
   }
 
@@ -91,6 +106,7 @@ export function AnalyzePage() {
     event.preventDefault()
     setError('')
     setNotice('')
+    setPreviousText(null)
 
     if (inputMode === 'paste' && text.trim().length < 40) {
       setError('Paste at least 40 characters so Hunch has enough detail to analyze.')
@@ -126,19 +142,60 @@ export function AnalyzePage() {
     }
   }
 
+  const handleTextareaKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && canAnalyze) {
+      event.preventDefault()
+      formRef.current?.requestSubmit()
+    }
+  }
+
+  const pasteFromClipboard = async () => {
+    setError('')
+    try {
+      if (!navigator.clipboard?.readText) {
+        setError('Clipboard paste is unavailable in this browser. Paste directly into the text box.')
+        return
+      }
+      const clip = await navigator.clipboard.readText()
+      if (!clip.trim()) {
+        setNotice('Your clipboard is empty. Copy an OJT listing first, then paste.')
+        return
+      }
+      setText(clip)
+      setPreviousText(null)
+      setNotice('Pasted from clipboard. Review and click Analyze post.')
+      document.getElementById('listing')?.focus()
+    } catch {
+      setError('Clipboard access was blocked. Paste directly into the text box with Ctrl+V or Cmd+V.')
+    }
+  }
+
   const loadSample = () => {
     const sample = getFixtureById('suspicious-01')
     if (!sample) return
+    if (text.trim() && text.trim() !== shortSampleListing) {
+      setPreviousText(text)
+    } else {
+      setPreviousText(null)
+    }
     setInputMode('paste')
     setText(shortSampleListing)
     setSourceType(pasteSourceType(sample.sourceType))
     setActiveReport(null)
     setError('')
-    setNotice('A short sample listing is ready. Analyze it to see how Hunch explains the signals.')
+    setNotice('Loaded a sample listing so you can see how Hunch highlights warning signs.')
+  }
+
+  const restorePreviousText = () => {
+    if (previousText === null) return
+    setText(previousText)
+    setPreviousText(null)
+    setNotice('Restored your previous listing text.')
   }
 
   const resetInput = () => {
     setText('')
+    setPreviousText(null)
     setLinkUrl('')
     setActiveReport(null)
     setError('')
@@ -154,9 +211,14 @@ export function AnalyzePage() {
     resetInput()
   }
 
+  const jumpToResult = () => {
+    if (!activeReport) return
+    document.getElementById('analysis-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    document.getElementById(`report-${activeReport.id}`)?.focus({ preventScroll: true })
+  }
+
   const characterCount = text.length
   const canAnalyze = (inputMode === 'paste' ? text.trim().length >= 40 : Boolean(linkUrl.trim()) && !detectedSocial) && !isAnalyzing
-  const currentStep = activeReport ? 3 : isAnalyzing ? 2 : 1
   const loadingCopy = analysisStage === 'idle' ? null : analysisStageCopy[analysisStage]
   const isCurrentReportSaved = activeReport ? savedReports.some((report) => report.id === activeReport.id) : false
   const handleSave = async () => {
@@ -180,53 +242,66 @@ export function AnalyzePage() {
     <div className="page-stack">
       <section className="page-heading">
         <div>
-          <p className="eyebrow">Analyze</p>
-          <h1>Let’s check this opportunity.</h1>
-          <p className="page-intro">Bring an OJT or internship post, and Hunch will help you spot signals, ask better questions, and choose your next step.</p>
+          <h1>Check an OJT or internship listing.</h1>
+          <p className="page-intro">Paste a job post or public link to inspect warning signs, missing details, and safer next steps before applying.</p>
         </div>
       </section>
 
-      {notice && <div className="notice notice-success" role="status" aria-live="polite"><Icon icon="ph:check-bold" width={16} height={16} aria-hidden="true" />{notice}</div>}
-
-      <ol className="workflow-steps" aria-label="How Hunch works">
-        {[
-          ['1', 'Paste', 'Add the listing or recruiter message.'],
-          ['2', 'Review signals', 'See the score and evidence behind each warning.'],
-          ['3', 'Verify safely', 'Use the checklist before sharing details or applying.'],
-        ].map(([number, title, description], index) => {
-          const step = index + 1
-          return <li className={`workflow-step${currentStep === step ? ' is-current' : ''}${currentStep > step ? ' is-complete' : ''}`} key={number} aria-current={currentStep === step ? 'step' : undefined}>
-            <span className="workflow-number">{currentStep > step ? <Icon icon="ph:check-bold" width={14} height={14} aria-hidden="true" /> : number}</span>
-            <span><strong>{title}</strong><small>{description}</small></span>
-          </li>
-        })}
-      </ol>
+      {notice && (
+        <div className="notice notice-success" role="status" aria-live="polite">
+          <Icon icon="ph:check-bold" width={16} height={16} aria-hidden="true" />
+          <span className="notice-text">{notice}</span>
+          {previousText !== null && (
+            <button className="button button-secondary button-compact notice-action" type="button" onClick={restorePreviousText}>
+              Undo sample
+            </button>
+          )}
+        </div>
+      )}
 
       <section className="analyzer-layout">
-        <form className="panel analyzer-panel" onSubmit={handleAnalyze} aria-busy={isAnalyzing}>
+        <form ref={formRef} className="panel analyzer-panel" onSubmit={handleAnalyze} aria-busy={isAnalyzing}>
           <div className="panel-heading">
-            <div><p className="eyebrow">Step 1 of 3</p><h2>{inputMode === 'paste' ? 'Paste the listing' : 'Analyze a public link'}</h2></div>
-            <span className="panel-kicker">{inputMode === 'paste' ? 'Text check' : 'Public page'}</span>
-          </div>
-
-          <div className="input-mode-toggle" role="group" aria-label="Choose listing input method">
-            <button className={inputMode === 'paste' ? 'is-active' : ''} type="button" aria-pressed={inputMode === 'paste'} onClick={() => { setInputMode('paste'); setError('') }} disabled={isAnalyzing}>Paste text</button>
-            <button className={inputMode === 'link' ? 'is-active' : ''} type="button" aria-pressed={inputMode === 'link'} onClick={() => { setInputMode('link'); setError('') }} disabled={isAnalyzing}><Icon icon="ph:link-simple" width={15} height={15} aria-hidden="true" />Public link</button>
+            <h2>{inputMode === 'paste' ? 'Paste the listing' : 'Analyze a public link'}</h2>
+            <div className="input-mode-toggle" role="group" aria-label="Choose listing input method">
+              <button className={inputMode === 'paste' ? 'is-active' : ''} type="button" aria-pressed={inputMode === 'paste'} onClick={() => switchMode('paste')} disabled={isAnalyzing}>Paste text</button>
+              <button className={inputMode === 'link' ? 'is-active' : ''} type="button" aria-pressed={inputMode === 'link'} onClick={() => switchMode('link')} disabled={isAnalyzing}><Icon icon="ph:link-simple" width={15} height={15} aria-hidden="true" />Public link</button>
+            </div>
           </div>
 
           {inputMode === 'paste' ? <>
-            <label className="field-label" htmlFor="source">Where did you find it?</label>
-            <select id="source" value={sourceType} onChange={(event) => setSourceType(event.target.value as SourceType)} disabled={isAnalyzing}>
-              {sourceOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-            <label className="field-label" htmlFor="listing">Listing or recruiter message</label>
-            <textarea id="listing" value={text} onChange={(event) => setText(event.target.value)} placeholder="Paste the listing, recruiter message, or forwarded post here." aria-describedby="listing-help listing-count" aria-invalid={Boolean(error && inputMode === 'paste')} disabled={isAnalyzing} />
-            <div className="field-meta"><span id="listing-help">Use at least 40 characters for a meaningful check.</span><span id="listing-count">{characterCount} characters</span></div>
+            <div className="field-label-row">
+              <label className="field-label" htmlFor="listing">Listing or recruiter message</label>
+              <div className="field-inline-actions">
+                <button className="inline-action-btn" type="button" onClick={() => void pasteFromClipboard()} disabled={isAnalyzing}>Paste</button>
+                <button className="inline-action-btn" type="button" onClick={loadSample} disabled={isAnalyzing}><Icon icon="ph:file-text" width={14} height={14} aria-hidden="true" />Try a sample</button>
+              </div>
+            </div>
+            <textarea
+              id="listing"
+              value={text}
+              onChange={(event) => { setText(event.target.value); if (previousText !== null) setPreviousText(null) }}
+              onKeyDown={handleTextareaKeyDown}
+              placeholder="Paste the OJT listing, recruiter message, or forwarded post here."
+              aria-describedby="listing-help listing-count"
+              aria-invalid={Boolean(error && inputMode === 'paste')}
+              disabled={isAnalyzing}
+            />
+            <div className="field-meta">
+              <span id="listing-help">Minimum 40 characters · Ctrl/Cmd+Enter to check</span>
+              <span id="listing-count" className="tabular-nums">{characterCount} characters</span>
+            </div>
             {text.length > 0 && text.trim().length < 40 && <p className="field-warning"><Icon icon="ph:warning-circle" width={15} height={15} aria-hidden="true" />Paste {40 - text.trim().length} more characters to continue.</p>}
+            <div className="source-field-row">
+              <label className="field-label" htmlFor="source">Where did you find it? <span className="field-optional">(optional)</span></label>
+              <select id="source" value={sourceType} onChange={(event) => setSourceType(event.target.value as SourceType)} disabled={isAnalyzing}>
+                {sourceOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </div>
           </> : <>
             <label className="field-label" htmlFor="public-link">Public listing URL</label>
             <input id="public-link" type="url" value={linkUrl} onChange={(event) => { setLinkUrl(event.target.value); if (error) setError('') }} placeholder="https://example.com/internship" autoComplete="url" inputMode="url" aria-describedby="public-link-help" aria-invalid={Boolean(error && inputMode === 'link')} disabled={isAnalyzing} />
-            <p className="field-help" id="public-link-help">Hunch can read public HTML pages only. Login-protected, private, JavaScript-only, blocked, or non-HTML pages need to be pasted manually.</p>
+            <p className="field-help" id="public-link-help">Works with public web pages. Posts behind a login (like Facebook or LinkedIn) should be copied and checked in Paste text mode.</p>
             {detectedSocial && (
               <div className="social-link-banner" role="status">
                 <div className="social-link-banner-text">
@@ -260,24 +335,30 @@ export function AnalyzePage() {
           )}
 
           <div className="button-row">
+            <button className="button button-primary" type="submit" disabled={!canAnalyze}>{isAnalyzing ? <Icon icon="ph:circle-notch" width={16} height={16} className="spin" aria-hidden="true" /> : <Icon icon="ph:arrow-right" width={16} height={16} aria-hidden="true" />}{isAnalyzing ? 'Checking...' : inputMode === 'paste' ? 'Analyze post' : 'Analyze link'}</button>
             <button className="button button-secondary" type="button" onClick={clearInput} disabled={isAnalyzing || (!(inputMode === 'paste' ? text : linkUrl) && !activeReport)}><Icon icon="ph:arrow-counter-clockwise" width={16} height={16} aria-hidden="true" />Clear</button>
-            {inputMode === 'paste' && <button className="button button-secondary" type="button" onClick={loadSample} disabled={isAnalyzing}><Icon icon="ph:file-text" width={16} height={16} aria-hidden="true" />Try a sample</button>}
-            <button className="button button-primary" type="submit" disabled={!canAnalyze}>{isAnalyzing ? <Icon icon="ph:circle-notch" width={16} height={16} className="spin" aria-hidden="true" /> : <Icon icon="ph:arrow-right" width={16} height={16} aria-hidden="true" />}{isAnalyzing ? 'Checking' : inputMode === 'paste' ? 'Analyze post' : 'Analyze link'}</button>
           </div>
           {loadingCopy && <div className="analysis-progress" role="status" aria-live="polite">
             <div className="analysis-progress-heading"><span className="analysis-progress-icon"><Icon icon="ph:circle-notch" width={16} height={16} className="spin" aria-hidden="true" /></span><span><strong>{loadingCopy.label}</strong><small>{loadingCopy.detail}</small></span></div>
             <div className="analysis-progress-track" aria-hidden="true"><span className={analysisStage === 'explaining' ? 'is-explaining' : ''} /></div>
           </div>}
-          <p className="trust-note">Hunch detects warning signals, not definite scams. A low score is not proof that a listing is safe.</p>
-          <p className="privacy-note"><Icon icon="ph:lock-simple" width={15} height={15} aria-hidden="true" /><span><strong>Privacy note:</strong> Pasted text is not saved unless you choose to save the report.</span></p>
+          <p className="privacy-note"><Icon icon="ph:lock-simple" width={15} height={15} aria-hidden="true" /><span><strong>Private by default:</strong> Hunch flags warning signals, not definite scams, and never saves pasted text unless you choose Save.</span></p>
         </form>
 
         <aside className="panel checks-panel" aria-label="What Hunch checks">
-          <div className="signal-motif" aria-hidden="true"><Icon icon="ph:sparkle" width={16} height={16}  /><span /><span /><span /></div>
-          <p className="eyebrow">Step 2 of 3</p>
-          <h2>Understand the signal, then choose your next step.</h2>
-          <ul className="signal-list">{['Payment requests', 'Recruiter email details', 'Company and role clarity', 'Urgency and chat-only hiring', 'Early sensitive-data requests'].map((item) => <li key={item}><Icon icon="ph:check-bold" width={16} height={16} aria-hidden="true" />{item}</li>)}</ul>
-          {activeReport ? <div className="preview-note preview-note-ready"><span className="preview-score"><Icon icon="ph:check-bold" width={20} height={20} aria-hidden="true" /></span><span><strong>Your result is ready below.</strong><br />Review the score, evidence, and checklist.</span></div> : <div className="preview-note"><span className="preview-score">--</span><span><strong>Your result will appear here.</strong><br />Hunch keeps the score next to its evidence and checklist.</span></div>}
+          <h2>What Hunch checks</h2>
+          <p className="muted-copy checks-intro">Deterministic rules scan your listing for common student OJT red flags and highlight the exact phrases found.</p>
+          <ul className="signal-list">{['Upfront payment or training fees', 'Personal or mismatched recruiter emails', 'Vague company or role details', 'Urgency pressure and chat-only hiring', 'Early requests for IDs or bank details'].map((item) => <li key={item}><Icon icon="ph:check-bold" width={15} height={15} aria-hidden="true" />{item}</li>)}</ul>
+          <div className="checks-footer">
+            {activeReport ? (
+              <div className="checks-ready-row">
+                <span><strong>Result ready below</strong><small>Score, highlighted phrases, and verification steps.</small></span>
+                <button className="button button-secondary button-compact" type="button" onClick={jumpToResult}>Jump to result</button>
+              </div>
+            ) : (
+              <p className="muted-copy">Your annotated report, risk score, and before-applying checklist will appear below after checking.</p>
+            )}
+          </div>
         </aside>
       </section>
 

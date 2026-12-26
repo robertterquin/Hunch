@@ -9,6 +9,7 @@
   --color-text: #f8fafc;
   --color-text-secondary: #cbd5e1;
   --color-text-muted: #94a3b8;
+  --color-text-placeholder: #8899b0;
   --color-text-disabled: #64748b;
   --color-action: #5c95ff;
   --color-action-hover: #8ab4ff;
@@ -59,5 +60,7 @@ html { background: var(--color-page); }
 body { margin: 0; min-width: 320px; min-height: 100svh; }
 button, input, select, textarea { font: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
-a { color: inherit; }
+a { color: inherit; text-underline-offset: 3px; }
+input, textarea { caret-color: var(--color-action-hover); }
+::selection { background: rgba(92, 149, 255, 0.32); color: var(--color-text); }
 #root { min-height: 100svh; }
