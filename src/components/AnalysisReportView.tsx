@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Icon } from '@iconify/react'
+import { AnnotatedListing } from './AnnotatedListing'
 import { safeHttpUrl } from '../data/supportContent'
 import type { AnalysisReport } from '../types/analysis'
 
@@ -22,6 +23,13 @@ export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSa
   const [expandedFlagId, setExpandedFlagId] = useState<string | null>(null)
   const completedCount = report.checklist.filter((item) => item.completed).length
   const sourceHref = safeHttpUrl(report.sourceUrl)
+
+  const handleSelectHighlight = (flagId: string) => {
+    setExpandedFlagId((current) => (current === flagId ? null : flagId))
+    window.requestAnimationFrame(() => {
+      document.getElementById(`flag-card-${flagId}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    })
+  }
 
   return (
     <section id={id} className={`panel report-panel risk-${report.riskLevel}`} aria-labelledby={`report-${report.id}`}>
@@ -60,6 +68,15 @@ export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSa
         </div>
       </div>
 
+      {report.originalText && (
+        <AnnotatedListing
+          originalText={report.originalText}
+          flags={report.flags}
+          activeFlagId={expandedFlagId}
+          onSelectFlag={handleSelectHighlight}
+        />
+      )}
+
       <div className="report-grid">
         <div>
           <div className="section-heading-row">
@@ -71,7 +88,7 @@ export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSa
               {report.flags.map((flag) => {
                 const isExpanded = expandedFlagId === flag.id
                 return (
-                  <article className={`flag-card${isExpanded ? ' is-expanded' : ''}`} key={flag.id}>
+                  <article id={`flag-card-${flag.id}`} className={`flag-card${isExpanded ? ' is-expanded' : ''}`} key={flag.id}>
                     <button className="flag-toggle" type="button" onClick={() => setExpandedFlagId(isExpanded ? null : flag.id)} aria-expanded={isExpanded}>
                       <span className="flag-marker" aria-hidden="true"><Icon icon="ph:warning-circle" width={14} height={14}  /></span>
                       <span className="flag-title"><strong>{flag.title}</strong><small>{flag.scoreImpact} points</small></span>
