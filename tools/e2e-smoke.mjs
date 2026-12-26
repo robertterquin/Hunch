@@ -179,10 +179,21 @@ async function run() {
       writeFileSync(join(SCREENSHOT_DIR, `${name}.png`), Buffer.from(data, 'base64'))
     }
 
-    // 1. Desktop Analyze flow: sample -> analyze -> uncertainty + fallback -> checklist -> local save
+    // 1. Desktop Analyze flow: initial above-the-fold -> sample -> analyze -> inline highlights + provenance + full-row checklist -> local save
     await setViewport(1280, 900, false)
     await goto('/analyze')
     assert(await evalJs('document.title') === 'Analyze — Hunch', 'Analyze page title')
+    await saveShot('desktop-analyze-initial')
+
+    const desktopAboveFold = await evalJs(`(() => {
+      const textarea = document.getElementById('listing')?.getBoundingClientRect();
+      const submit = document.querySelector('button[type="submit"]')?.getBoundingClientRect();
+      return {
+        textareaVisible: Boolean(textarea && textarea.top >= 0 && textarea.bottom <= 900),
+        submitVisible: Boolean(submit && submit.top >= 0 && submit.bottom <= 900),
+      };
+    })()`)
+    assert(desktopAboveFold.textareaVisible && desktopAboveFold.submitVisible, 'Analyze textarea and submit CTA must fit above the 900px desktop fold')
 
     await evalJs(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('Try a sample'))?.click()`)
     const sampleState = await waitFor(`(() => {
@@ -199,21 +210,41 @@ async function run() {
       if (!panel) return null;
       return {
         hasUncertainty: Boolean(panel.querySelector('.report-uncertainty')?.textContent?.trim()),
-        hasFallback: Boolean(panel.querySelector('.report-fallback-note')?.textContent?.trim()),
+        hasProvenance: Boolean(panel.querySelector('.provenance-note')?.textContent?.trim()),
+        hasVerdictRiskPill: Boolean(panel.querySelector('.risk-pill-high-risk')?.textContent?.includes('High risk')),
+        hasHighRiskGuidance: Boolean(panel.querySelector('.report-guidance-high-risk')),
+        highlightCount: panel.querySelectorAll('.evidence-mark').length,
         flagCount: panel.querySelectorAll('.flag-card').length,
+        hasCopyBrief: Array.from(panel.querySelectorAll('button')).some((b) => b.textContent?.includes('Copy brief')),
       };
     })()`, 'analysis report rendered')
     assert(reportState.hasUncertainty, 'report should display uncertainty copy')
-    assert(reportState.hasFallback, 'report should display rule-only fallback notice when API is unavailable')
+    assert(reportState.hasProvenance, 'report should display calm provenance note')
+    assert(reportState.hasVerdictRiskPill, 'High risk verdict should carry the high-risk pill')
+    assert(reportState.hasHighRiskGuidance, 'High risk report should use crimson high-risk guidance styling')
+    assert(reportState.highlightCount >= 3, `expected at least 3 inline evidence highlights, got ${reportState.highlightCount}`)
     assert(reportState.flagCount >= 4, `expected at least 4 warning flags, got ${reportState.flagCount}`)
+    assert(reportState.hasCopyBrief, 'report header should include Copy brief action')
+
+    // Click an inline evidence highlight and verify it expands the matching flag card
+    await evalJs(`document.querySelector('#analysis-result .evidence-mark')?.click()`)
+    const expandedAfterHighlight = await waitFor(`Boolean(document.querySelector('#analysis-result .flag-card.is-expanded .flag-detail'))`, 'clicking inline highlight expands matching warning card')
+    assert(Boolean(expandedAfterHighlight), 'clicking an inline evidence highlight must expand its warning card')
 
     await evalJs(`document.getElementById('analysis-result')?.scrollIntoView({ behavior: 'instant', block: 'start' })`)
     await new Promise((resolve) => setTimeout(resolve, 120))
     await saveShot('desktop-analyze-result')
 
-    // Toggle report checklist button and verify aria-pressed
-    await evalJs(`document.querySelector('#analysis-result .check-button')?.click()`)
-    assert(await evalJs(`document.querySelector('#analysis-result .check-button')?.getAttribute('aria-pressed') === 'true'`), 'report checklist button should set aria-pressed="true"')
+    // Toggle full-row report checklist button (>=44px height) and verify aria-pressed
+    const checklistMetrics = await evalJs(`(() => {
+      const btn = document.querySelector('#analysis-result .checklist-row-btn');
+      if (!btn) return null;
+      const rect = btn.getBoundingClientRect();
+      btn.click();
+      return { height: rect.height };
+    })()`)
+    assert(checklistMetrics && checklistMetrics.height >= 44, `report checklist row must be >=44px tall, got ${checklistMetrics?.height}`)
+    assert(await evalJs(`document.querySelector('#analysis-result .checklist-row-btn')?.getAttribute('aria-pressed') === 'true'`), 'report checklist button should set aria-pressed="true"')
 
     // Save locally (must NOT redirect to /auth/sign-in)
     await evalJs(`Array.from(document.querySelectorAll('#analysis-result button')).find((b) => b.textContent?.includes('Save report'))?.click()`)
@@ -262,6 +293,12 @@ async function run() {
     await waitFor(`window.location.pathname === '/compare' && Boolean(document.querySelector('.comparison-grid'))`, 'single-ID Compare link pairs two reports and renders comparison grid')
 
     await goto('/saved/saved-brightline')
+    const savedDetailState = await evalJs(`(() => ({
+      hasListingText: Boolean(document.querySelector('.annotated-listing-body')?.textContent?.includes('Brightline Digital Services')),
+      hasPositiveSignals: document.querySelectorAll('.positive-signal-list li').length >= 3,
+    }))()`)
+    assert(savedDetailState.hasListingText && savedDetailState.hasPositiveSignals, 'Saved low-risk report should display submitted listing text and positive verification signals')
+    await saveShot('desktop-saved-low-risk')
     await evalJs(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('Delete report'))?.click()`)
     await waitFor(`Boolean(document.querySelector('[role="dialog"]'))`, 'delete confirm dialog')
     await evalJs(`document.querySelector('[role="dialog"] .button-danger')?.click()`)
@@ -308,6 +345,18 @@ async function run() {
       }
       if (label === 'mobile-390') {
         await goto('/analyze')
+        const mobileTextareaVisible = await evalJs(`(() => {
+          const textarea = document.getElementById('listing')?.getBoundingClientRect();
+          const btnRow = document.querySelector('.analyzer-panel .button-row')?.getBoundingClientRect();
+          if (!textarea || !btnRow) return null;
+          return {
+            textareaTop: textarea.top,
+            textareaBottom: textarea.bottom,
+            btnRowTop: btnRow.top,
+            unobstructed: textarea.top >= 0 && textarea.bottom <= 844 && btnRow.top >= textarea.bottom,
+          };
+        })()`)
+        assert(Boolean(mobileTextareaVisible?.unobstructed), `mobile /analyze textarea must be visible above the fold and unobstructed by button-row (${JSON.stringify(mobileTextareaVisible)})`)
         await saveShot('mobile-390-analyze')
         await goto('/settings')
         await saveShot('mobile-390-settings')
