@@ -1,13 +1,27 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Icon } from '@iconify/react'
+import { Link } from 'react-router-dom'
 import { AnnotatedListing } from './AnnotatedListing'
 import { safeHttpUrl } from '../data/supportContent'
+import { buildCoordinatorSummary, synthesizeTopGuidance } from '../services/evidenceHighlights'
 import type { AnalysisReport } from '../types/analysis'
 
 const riskLabels = {
   'low-risk': 'Low risk',
   caution: 'Caution',
   'high-risk': 'High risk',
+} as const
+
+const verdictHeadings = {
+  'low-risk': 'Few warning signals found',
+  caution: 'Verify missing details before applying',
+  'high-risk': 'Pause and verify before proceeding',
+} as const
+
+const confidenceLabels = {
+  low: 'Low confidence',
+  medium: 'Medium confidence',
+  high: 'High confidence',
 } as const
 
 interface AnalysisReportViewProps {
@@ -21,8 +35,18 @@ interface AnalysisReportViewProps {
 
 export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSaved = false, isSaving = false }: AnalysisReportViewProps) {
   const [expandedFlagId, setExpandedFlagId] = useState<string | null>(null)
+  const [copiedSummary, setCopiedSummary] = useState(false)
   const completedCount = report.checklist.filter((item) => item.completed).length
   const sourceHref = safeHttpUrl(report.sourceUrl)
+  const topGuidance = useMemo(() => synthesizeTopGuidance(report), [report])
+
+  const sortedFlags = useMemo(
+    () => [...report.flags].sort((left, right) => {
+      if (left.severity !== right.severity) return left.severity === 'high' ? -1 : 1
+      return right.scoreImpact - left.scoreImpact
+    }),
+    [report.flags],
+  )
 
   const handleSelectHighlight = (flagId: string) => {
     setExpandedFlagId((current) => (current === flagId ? null : flagId))
@@ -31,47 +55,79 @@ export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSa
     })
   }
 
+  const handleCopySummary = async () => {
+    const summary = buildCoordinatorSummary(report)
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(summary)
+        setCopiedSummary(true)
+        window.setTimeout(() => setCopiedSummary(false), 2400)
+      }
+    } catch {
+      // Ignore clipboard write refusal cleanly.
+    }
+  }
+
+  const guidanceIcon = report.riskLevel === 'low-risk' ? 'ph:shield-check' : 'ph:warning-circle'
+
   return (
     <section id={id} className={`panel report-panel risk-${report.riskLevel}`} aria-labelledby={`report-${report.id}`}>
       <div className="report-header">
-        <div>
-          <p className="eyebrow eyebrow-with-mark"><Icon icon="ph:sparkle" width={13} height={13} aria-hidden="true" />Check result</p>
+        <div className="report-header-main">
           <div className="result-title-row">
-            <h2 id={`report-${report.id}`}>{riskLabels[report.riskLevel]}</h2>
-            <span className={`risk-pill risk-pill-${report.riskLevel}`}>{report.confidence} confidence</span>
+            <span className={`risk-pill risk-pill-${report.riskLevel}`}>{riskLabels[report.riskLevel]}</span>
+            <span className="confidence-tag">{confidenceLabels[report.confidence]}</span>
           </div>
+          <h2 id={`report-${report.id}`} tabIndex={-1} className="report-verdict-heading">
+            {verdictHeadings[report.riskLevel]}
+          </h2>
           <p className="report-summary">{report.summary}</p>
           {report.uncertainty && <p className="report-uncertainty">{report.uncertainty}</p>}
-          {report.explanationSource === 'rule-only-fallback' && report.explanationNote && (
-            <p className="report-fallback-note" role="status">
-              <Icon icon="ph:warning-circle" width={14} height={14} aria-hidden="true" />
-              <span>{report.explanationNote}</span>
-            </p>
+          {sourceHref && (
+            <div className="report-source">
+              <p className="section-label">Source URL</p>
+              <a className="report-source-link" href={sourceHref} target="_blank" rel="noreferrer" title="Open the original public listing">
+                <Icon icon="ph:arrow-square-out" width={14} height={14} aria-hidden="true" />
+                <span>{sourceHref}</span>
+              </a>
+            </div>
           )}
-          {sourceHref && <div className="report-source">
-            <p className="section-label">Source URL</p>
-            <a className="report-source-link" href={sourceHref} target="_blank" rel="noreferrer" title="Open the original public listing">
-              <Icon icon="ph:arrow-square-out" width={14} height={14} aria-hidden="true" /><span>{sourceHref}</span>
-            </a>
-          </div>}
         </div>
-        <div className="report-header-side">
-          <div className="score-block">
-            <strong>{report.riskScore}</strong>
-            <span>/ 100</span>
+
+        <div className="report-header-aside">
+          <div className={`score-readout score-readout-${report.riskLevel}`}>
+            <strong className="tabular-nums">{report.riskScore}</strong>
+            <span className="tabular-nums">/ 100</span>
             <small>risk estimate</small>
           </div>
-          <div className="report-guidance">
-            <div className="guidance-icon" aria-hidden="true"><Icon icon="ph:check-bold" width={16} height={16}  /></div>
-            <div><p className="section-label">What to do next</p><p className="uncertainty-copy">{report.studentAdvice}</p></div>
+          <div className="report-header-actions">
+            <button className="button button-secondary button-compact" type="button" onClick={() => void handleCopySummary()}>
+              <Icon icon={copiedSummary ? 'ph:check-bold' : 'ph:file-text'} width={15} height={15} aria-hidden="true" />
+              {copiedSummary ? 'Copied brief' : 'Copy brief'}
+            </button>
+            {onSave && (
+              <button className="button button-primary button-compact" type="button" onClick={onSave} disabled={isSaved || isSaving}>
+                {isSaved ? 'Report saved' : isSaving ? 'Saving...' : 'Save report'}
+              </button>
+            )}
           </div>
+        </div>
+      </div>
+
+      <div className={`report-guidance report-guidance-${report.riskLevel}`} role="note">
+        <div className={`guidance-icon guidance-icon-${report.riskLevel}`} aria-hidden="true">
+          <Icon icon={guidanceIcon} width={16} height={16} />
+        </div>
+        <div className="report-guidance-body">
+          <p className="section-label">Recommended next step</p>
+          <p className="uncertainty-copy">{topGuidance}</p>
         </div>
       </div>
 
       {report.originalText && (
         <AnnotatedListing
           originalText={report.originalText}
-          flags={report.flags}
+          flags={sortedFlags}
           activeFlagId={expandedFlagId}
           onSelectFlag={handleSelectHighlight}
         />
@@ -80,47 +136,117 @@ export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSa
       <div className="report-grid">
         <div>
           <div className="section-heading-row">
-            <div><p className="section-label">What we noticed</p><p className="report-subheading">Confirmed signals</p></div>
-            <span className="count-label">{report.flags.length} found</span>
+            <p className="section-label">Detected warning signals</p>
+            <span className="count-label tabular-nums">{sortedFlags.length} found</span>
           </div>
-          {report.flags.length > 0 ? (
+          {sortedFlags.length > 0 ? (
             <div className="flag-list">
-              {report.flags.map((flag) => {
+              {sortedFlags.map((flag) => {
                 const isExpanded = expandedFlagId === flag.id
+                const detailId = `flag-detail-${flag.id}`
                 return (
-                  <article id={`flag-card-${flag.id}`} className={`flag-card${isExpanded ? ' is-expanded' : ''}`} key={flag.id}>
-                    <button className="flag-toggle" type="button" onClick={() => setExpandedFlagId(isExpanded ? null : flag.id)} aria-expanded={isExpanded}>
-                      <span className="flag-marker" aria-hidden="true"><Icon icon="ph:warning-circle" width={14} height={14}  /></span>
-                      <span className="flag-title"><strong>{flag.title}</strong><small>{flag.scoreImpact} points</small></span>
+                  <article id={`flag-card-${flag.id}`} className={`flag-card flag-card-${flag.severity}${isExpanded ? ' is-expanded' : ''}`} key={flag.id}>
+                    <button
+                      className="flag-toggle"
+                      type="button"
+                      onClick={() => setExpandedFlagId(isExpanded ? null : flag.id)}
+                      aria-expanded={isExpanded}
+                      aria-controls={detailId}
+                    >
+                      <span className={`flag-marker flag-marker-${flag.severity}`} aria-hidden="true">
+                        <Icon icon="ph:warning-circle" width={14} height={14} />
+                      </span>
+                      <span className="flag-title">
+                        <strong>{flag.title}</strong>
+                        <span className="flag-meta">
+                          <span className={`severity-tag severity-tag-${flag.severity}`}>{flag.severity === 'high' ? 'High' : 'Medium'}</span>
+                          <small className="tabular-nums">+{flag.scoreImpact} pts</small>
+                        </span>
+                      </span>
                       {isExpanded ? <Icon icon="ph:caret-up" width={17} height={17} aria-hidden="true" /> : <Icon icon="ph:caret-down" width={17} height={17} aria-hidden="true" />}
                     </button>
-                    {isExpanded && <div className="flag-detail"><p>{flag.explanation}</p><blockquote>{flag.evidence}</blockquote><p className="next-action"><strong>Next step:</strong> {flag.nextAction}</p></div>}
+                    {isExpanded && (
+                      <div id={detailId} className="flag-detail">
+                        <p>{flag.explanation}</p>
+                        <blockquote>{flag.evidence}</blockquote>
+                        <p className="next-action"><strong>Next step:</strong> {flag.nextAction}</p>
+                        <Link className="text-link flag-guide-link" to={`/guide/${flag.category}`}>
+                          Learn why this signal matters <Icon icon="ph:arrow-right" width={14} height={14} aria-hidden="true" />
+                        </Link>
+                      </div>
+                    )}
                   </article>
                 )
               })}
             </div>
-          ) : <p className="muted-copy">No confirmed warning signals were found in this listing.</p>}
+          ) : (
+            <p className="muted-copy">No confirmed warning signals were found by built-in rules. Always verify the company and role through your school or an official channel.</p>
+          )}
+
+          <details className="score-details">
+            <summary className="score-details-summary">
+              <span>How this score adds up</span>
+              <span className="count-label tabular-nums">{report.riskScore}/100 (capped at 100)</span>
+            </summary>
+            <p className="score-details-note">Every check starts with a small baseline (+8) because any unverified listing carries baseline uncertainty.</p>
+            <div className="breakdown-list">
+              {report.scoreBreakdown.map((item) => (
+                <div className="breakdown-row" key={item.ruleId}>
+                  <span>{item.label}</span>
+                  <strong className="tabular-nums">+{item.scoreImpact}</strong>
+                </div>
+              ))}
+            </div>
+          </details>
         </div>
 
         <div className="report-side-column">
           <div>
-            <div className="section-heading-row"><p className="section-label">How the score adds up</p><span className="count-label">capped at 100</span></div>
-            <div className="breakdown-list">{report.scoreBreakdown.map((item) => <div className="breakdown-row" key={item.ruleId}><span>{item.label}</span><strong>+{item.scoreImpact}</strong></div>)}</div>
-          </div>
-          <div>
-            <p className="section-label">Missing information</p>
-            {report.missingInformation.length > 0 ? <ul className="missing-list">{report.missingInformation.map((item) => <li key={item}>{item}</li>)}</ul> : <p className="muted-copy">The post includes the main details Hunch can check.</p>}
-          </div>
-          <div>
-            <div className="section-heading-row"><p className="section-label">Before applying</p><span className="count-label">{completedCount}/{report.checklist.length}</span></div>
+            <div className="section-heading-row">
+              <p className="section-label">Before applying checklist</p>
+              <span className="count-label tabular-nums">{completedCount}/{report.checklist.length} done</span>
+            </div>
             <ul className="checklist-list report-checklist">
-              {report.checklist.map((item) => <li key={item.id}><button className={`check-button${item.completed ? ' is-complete' : ''}`} type="button" aria-pressed={item.completed} onClick={() => onToggleChecklist?.(item.id)} aria-label={`${item.completed ? 'Mark incomplete' : 'Complete'}: ${item.label}`}><Icon icon="ph:check-bold" width={14} height={14} aria-hidden="true" /></button><span className={item.completed ? 'is-complete' : ''}>{item.label}</span></li>)}
+              {report.checklist.map((item) => (
+                <li key={item.id}>
+                  <button
+                    className={`checklist-row-btn${item.completed ? ' is-complete' : ''}`}
+                    type="button"
+                    aria-pressed={item.completed}
+                    onClick={() => onToggleChecklist?.(item.id)}
+                  >
+                    <span className={`check-box${item.completed ? ' is-complete' : ''}`} aria-hidden="true">
+                      <Icon icon="ph:check-bold" width={13} height={13} />
+                    </span>
+                    <span className="checklist-row-label">{item.label}</span>
+                  </button>
+                </li>
+              ))}
             </ul>
+          </div>
+
+          <div>
+            <p className="section-label">Missing details to ask about</p>
+            {report.missingInformation.length > 0 ? (
+              <ul className="missing-list">
+                {report.missingInformation.map((item) => <li key={item}>{item}</li>)}
+              </ul>
+            ) : (
+              <p className="muted-copy">The post includes the main details Hunch can verify from text.</p>
+            )}
           </div>
         </div>
       </div>
 
-      <div className="report-footer"><span className="safety-note"><Icon icon="ph:lock-simple" width={14} height={14} aria-hidden="true" /> A lower score is not a guarantee of safety.</span>{onSave && <button className="button button-primary button-compact" type="button" onClick={onSave} disabled={isSaved || isSaving}>{isSaved ? 'Report saved' : isSaving ? 'Saving...' : 'Save report'}</button>}</div>
+      <div className="report-footer">
+        <span className="safety-note">
+          <Icon icon="ph:lock-simple" width={14} height={14} aria-hidden="true" />
+          A lower score is not a guarantee of safety.
+        </span>
+        <span className="provenance-note" role="status" title={report.explanationNote}>
+          {report.explanationSource === 'openai' ? 'Checked with rules + AI wording support' : 'Checked with Hunch’s built-in rules'}
+        </span>
+      </div>
     </section>
   )
 }
