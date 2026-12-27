@@ -183,6 +183,7 @@ async function run() {
     await setViewport(1280, 900, false)
     await goto('/analyze')
     assert(await evalJs('document.title') === 'Analyze — Hunch', 'Analyze page title')
+    assert(await evalJs(`document.querySelector('.account-link')?.textContent?.trim() === 'Local session' && document.querySelector('.account-link')?.getAttribute('href') === '/settings'`), 'topbar should link to Local session (/settings) when Supabase is unconfigured')
     await saveShot('desktop-analyze-initial')
 
     const desktopAboveFold = await evalJs(`(() => {
@@ -278,7 +279,7 @@ async function run() {
     })()`)
     await waitFor(`document.querySelector('.social-link-banner')?.textContent?.includes('X / Twitter')`, 'X / Twitter banner shown')
 
-    // 2. Saved -> Detail -> Compare (?ids=single) -> Delete redirects cleanly to /saved
+    // 2. Saved filters drawer + 44px touch targets -> Detail -> Compare (?ids=single + context notes) -> Delete redirects cleanly to /saved
     await goto('/saved')
     assert(await evalJs('document.title') === 'Saved — Hunch', 'Saved page title')
     const compareDisabledAttrs = await evalJs(`(() => {
@@ -287,10 +288,51 @@ async function run() {
     })()`)
     assert(compareDisabledAttrs.ariaDisabled === 'true' && compareDisabledAttrs.tabIndex === '-1', 'disabled Compare link must be unfocusable via keyboard')
 
+    const savedRowMetrics = await evalJs(`(() => {
+      const row = document.querySelector('.saved-report-row');
+      const selectBtn = row?.querySelector('.select-report')?.getBoundingClientRect();
+      const linkCount = row?.querySelectorAll('a').length ?? 0;
+      const filterExpanded = document.querySelector('.filter-toggle-btn')?.getAttribute('aria-expanded');
+      return {
+        selectWidth: selectBtn?.width ?? 0,
+        selectHeight: selectBtn?.height ?? 0,
+        linkCount,
+        filterExpanded,
+      };
+    })()`)
+    assert(savedRowMetrics.selectWidth >= 44 && savedRowMetrics.selectHeight >= 44, `Saved compare checkbox hit target must be >=44x44px, got ${savedRowMetrics.selectWidth}x${savedRowMetrics.selectHeight}`)
+    assert(savedRowMetrics.linkCount === 1, `Saved row should expose a single link, got ${savedRowMetrics.linkCount}`)
+    assert(savedRowMetrics.filterExpanded === 'false', 'Saved filters drawer should start collapsed')
+
+    // Open filters drawer, apply risk filter, verify active filter chip, then clear
+    await evalJs(`document.querySelector('.filter-toggle-btn')?.click()`)
+    await waitFor(`Boolean(document.getElementById('saved-filters-drawer'))`, 'saved filters drawer opened')
+    await evalJs(`(() => {
+      const sel = document.getElementById('filter-risk');
+      sel.value = 'high-risk';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`)
+    await waitFor(`document.querySelector('.active-filter-chips')?.textContent?.includes('Risk: High risk')`, 'active filter chip rendered')
+    await evalJs(`document.querySelector('.filter-chip-clear')?.click()`)
+    await waitFor(`!document.querySelector('.active-filter-chips')`, 'filters cleared')
+    await evalJs(`document.querySelector('.filter-toggle-btn')?.click()`)
+    await waitFor(`!document.getElementById('saved-filters-drawer')`, 'saved filters drawer closed')
+    await saveShot('desktop-saved')
+
     await evalJs(`document.querySelector('.saved-report-main')?.click()`)
-    await waitFor(`window.location.pathname.startsWith('/saved/')`, 'navigated to saved report detail')
+    await waitFor(`window.location.pathname.startsWith('/saved/') && Boolean(document.querySelector('.detail-actions'))`, 'navigated to saved report detail')
+    assert(await evalJs(`Boolean(document.querySelector('.breadcrumb a[href="/saved"]')) && Boolean(document.querySelector('.button-danger-outline'))`), 'Saved detail should render clickable Saved breadcrumb and danger-outline Delete button')
+
     await evalJs(`Array.from(document.querySelectorAll('a')).find((a) => a.textContent?.includes('Compare reports'))?.click()`)
     await waitFor(`window.location.pathname === '/compare' && Boolean(document.querySelector('.comparison-grid'))`, 'single-ID Compare link pairs two reports and renders comparison grid')
+    assert(await evalJs(`!document.getElementById('compare-picker-list') && document.querySelector('.compare-selector-bar button')?.getAttribute('aria-expanded') === 'false'`), 'Compare picker should auto-collapse when 2+ reports are already selected')
+
+    // Verify contextual score notes (Northstar +10 Personal email) & baseline clean note (Brightline)
+    await goto('/compare?ids=saved-northstar,saved-brightline')
+    await waitFor(`Boolean(document.querySelector('.comparison-grid'))`, 'Northstar + Brightline comparison rendered')
+    const compareNotes = await evalJs(`document.querySelector('.comparison-grid')?.textContent || ''`)
+    assert(compareNotes.includes('Personal email') && compareNotes.includes('baseline +8'), 'Compare view should explain non-flag score points (Personal email) and clean baseline (+8)')
+    await saveShot('desktop-compare')
 
     await goto('/saved/saved-brightline')
     const savedDetailState = await evalJs(`(() => ({
@@ -304,30 +346,63 @@ async function run() {
     await evalJs(`document.querySelector('[role="dialog"] .button-danger')?.click()`)
     await waitFor(`window.location.pathname === '/saved'`, 'deleting a saved report redirects back to /saved')
 
-    // 3. Guide copy & unknown pattern + Checklist reset button + 404 route
+    // 3. Guide severity groups & wording examples + Checklist full-row localStorage persistence + Settings local mode + 404 route
+    await goto('/guide')
+    const guideGroups = await evalJs(`({
+      highCount: document.querySelectorAll('.guide-card-high').length,
+      totalCount: document.querySelectorAll('.guide-card').length,
+      hasHighHeading: Boolean(document.getElementById('guide-high-heading')),
+      hasMediumHeading: Boolean(document.getElementById('guide-medium-heading')),
+    })`)
+    assert(guideGroups.hasHighHeading && guideGroups.hasMediumHeading && guideGroups.highCount === 2 && guideGroups.totalCount === 8, `Guide should group 2 high-priority and 6 caution cards, got ${JSON.stringify(guideGroups)}`)
+    await saveShot('desktop-guide')
+
     await goto('/guide/payment-request')
-    const guideBullets = await evalJs(`(() => {
-      const whatToDo = document.querySelectorAll('.guide-detail > p')[3]?.textContent?.trim();
-      const firstAction = document.querySelector('.guide-action-list li')?.textContent?.trim();
-      return { whatToDo, firstAction };
-    })()`)
-    assert(guideBullets.whatToDo && guideBullets.firstAction && guideBullets.whatToDo !== guideBullets.firstAction, 'Guide detail must not duplicate What to do verbatim in Related checklist actions')
+    const guideDetail = await evalJs(`({
+      hasBreadcrumb: Boolean(document.querySelector('.breadcrumb a[href="/guide"]')),
+      exampleCount: document.querySelectorAll('.guide-example').length,
+      hasFlaggedQuote: Boolean(document.querySelector('.guide-example-high blockquote')?.textContent?.trim()),
+      hasSaferQuote: Boolean(document.querySelector('.guide-example-safe blockquote')?.textContent?.trim()),
+      hasFalsePositive: Boolean(document.querySelector('.guide-detail')?.textContent?.includes('Context & false positives')),
+    })`)
+    assert(guideDetail.hasBreadcrumb && guideDetail.exampleCount === 2 && guideDetail.hasFlaggedQuote && guideDetail.hasSaferQuote && guideDetail.hasFalsePositive, `Guide detail must render breadcrumb, flagged + safer wording examples, and false-positive context (${JSON.stringify(guideDetail)})`)
+    await saveShot('desktop-guide-detail')
 
     await goto('/guide/does-not-exist')
     assert(await evalJs(`document.body.textContent?.includes('Pattern not found')`), 'unknown guide pattern shows not found state')
 
     await goto('/checklist')
-    assert(await evalJs(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('Reset general checklist'))?.disabled === true`), 'Reset general checklist disabled at 0/5')
-    await evalJs(`document.querySelector('.checklist-panel .check-button')?.click()`)
-    assert(await evalJs(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('Reset general checklist'))?.disabled === false`), 'Reset general checklist enabled after checking an item')
+    assert(await evalJs(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('Reset checklist'))?.disabled === true`), 'Reset checklist disabled at 0/5')
+    const generalChecklistMetrics = await evalJs(`(() => {
+      const btn = document.querySelector('.checklist-panel .checklist-row-btn');
+      if (!btn) return null;
+      const rect = btn.getBoundingClientRect();
+      btn.click();
+      return { height: rect.height };
+    })()`)
+    assert(generalChecklistMetrics && generalChecklistMetrics.height >= 44, `General checklist row must be >=44px tall, got ${generalChecklistMetrics?.height}`)
+    assert(await evalJs(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('Reset checklist'))?.disabled === false`), 'Reset checklist enabled after checking an item')
+    assert(await evalJs(`JSON.parse(localStorage.getItem('hunch.general-checklist') || '[]').length === 1`), 'General checklist should persist in localStorage')
+    await goto('/checklist')
+    assert(await evalJs(`document.querySelector('.checklist-panel .checklist-row-btn')?.getAttribute('aria-pressed') === 'true'`), 'General checklist state should survive reload')
+    await saveShot('desktop-checklist')
+
+    await goto('/settings')
+    const settingsState = await evalJs(`({
+      hasLocalHeading: Boolean(document.querySelector('.settings-row h2')?.textContent?.includes('Local browser session')),
+      hasNoAccountBadge: Boolean(document.querySelector('.settings-row .privacy-badge')?.textContent?.includes('No account needed')),
+      hasDangerOutline: Boolean(document.querySelector('.settings-danger .button-danger-outline')),
+    })`)
+    assert(settingsState.hasLocalHeading && settingsState.hasNoAccountBadge && settingsState.hasDangerOutline, `Settings local-mode state invalid: ${JSON.stringify(settingsState)}`)
+    await saveShot('desktop-settings')
 
     await goto('/this-route-does-not-exist')
     assert(await evalJs(`document.body.textContent?.includes('Page not found') && document.title === 'Page Not Found — Hunch'`), 'unknown route renders 404 NotFoundPage')
 
-    // 4. Mobile viewports (390px and 320px): Settings + Account accessible and zero horizontal overflow
+    // 4. Mobile viewports (390px and 320px): Settings + Account accessible, stacked Compare layout, sticky Saved compare bar, and zero horizontal overflow
     for (const [width, height, label] of [[390, 844, 'mobile-390'], [320, 568, 'mobile-320']]) {
       await setViewport(width, height, true)
-      for (const route of ['/analyze', '/saved', '/compare', '/guide/payment-request', '/checklist', '/settings', '/auth/sign-in']) {
+      for (const route of ['/analyze', '/saved', '/compare', '/guide', '/guide/payment-request', '/checklist', '/settings', '/auth/sign-in']) {
         await goto(route)
         const layout = await evalJs(`(() => {
           const navLinks = Array.from(document.querySelectorAll('.mobile-nav a')).map((a) => a.getAttribute('href'));
@@ -358,6 +433,33 @@ async function run() {
         })()`)
         assert(Boolean(mobileTextareaVisible?.unobstructed), `mobile /analyze textarea must be visible above the fold and unobstructed by button-row (${JSON.stringify(mobileTextareaVisible)})`)
         await saveShot('mobile-390-analyze')
+
+        await goto('/saved')
+        await evalJs(`document.querySelector('.select-report')?.click()`)
+        await waitFor(`Boolean(document.querySelector('.mobile-compare-bar'))`, 'mobile sticky compare bar visible after selecting 1 report')
+        await saveShot('mobile-390-saved')
+
+        await goto('/compare')
+        const mobileCompare = await evalJs(`(() => {
+          const stack = document.querySelector('.comparison-mobile-stack');
+          const desktop = document.querySelector('.comparison-desktop-wrap');
+          return {
+            stackDisplay: stack ? getComputedStyle(stack).display : 'none',
+            desktopDisplay: desktop ? getComputedStyle(desktop).display : 'none',
+          };
+        })()`)
+        assert(mobileCompare.stackDisplay !== 'none' && mobileCompare.desktopDisplay === 'none', `mobile /compare must render stacked layout instead of horizontal table (${JSON.stringify(mobileCompare)})`)
+        await saveShot('mobile-390-compare')
+
+        await goto('/guide')
+        await saveShot('mobile-390-guide')
+
+        await goto('/guide/payment-request')
+        await saveShot('mobile-390-guide-detail')
+
+        await goto('/checklist')
+        await saveShot('mobile-390-checklist')
+
         await goto('/settings')
         await saveShot('mobile-390-settings')
       }
