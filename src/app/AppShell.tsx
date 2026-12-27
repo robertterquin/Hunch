@@ -1,5 +1,5 @@
 import { Icon } from '@iconify/react'
-import { AnimatePresence, MotionConfig, motion } from 'motion/react'
+import { MotionConfig, motion } from 'motion/react'
 import { Suspense, useEffect } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAppState } from './stateContext'
@@ -67,20 +67,17 @@ export function AppShell() {
       </header>
 
       <main className="app-main" id="main-content" tabIndex={-1}>
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={location.pathname}
-            className="route-frame"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.22, ease: 'easeOut' }}
-          >
-            <Suspense fallback={<div className="route-loading" role="status" aria-live="polite">Loading this page...</div>}>
-              <Outlet />
-            </Suspense>
-          </motion.div>
-        </AnimatePresence>
+        <motion.div
+          key={location.pathname}
+          className="route-frame"
+          initial={{ opacity: 0.72, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.14, ease: 'easeOut' }}
+        >
+          <Suspense fallback={<div className="route-loading" role="status" aria-live="polite">Loading this page...</div>}>
+            <Outlet />
+          </Suspense>
+        </motion.div>
       </main>
 
       <nav className="mobile-nav" aria-label="Mobile navigation">
