@@ -37,6 +37,17 @@ const guideIcons: Record<RiskCategory, string> = {
   'chat-only-hiring': 'ph:link-simple',
 }
 
+const guideContextNotes: Record<RiskCategory, string> = {
+  'payment-request': 'Some legitimate posts explicitly state that no fee is required. Hunch ignores clear fee denials and only flags wording that asks for upfront payments or deposits.',
+  'suspicious-email': 'Small organizations, school offices, and local businesses sometimes use Gmail or Yahoo addresses. Treat a free inbox as a prompt to verify the company through an official site or your coordinator.',
+  'vague-company': 'Forwarded posts from classmates or group chats often drop company details even when the original listing had them. Ask for the original posting link before deciding.',
+  'vague-role': 'Short announcements sometimes summarize duties broadly and share full tasks in an attached job description. Ask for written responsibilities, hours, and supervision details before committing.',
+  'unrealistic-compensation': 'Allowances vary by location, industry, and program. This signal focuses on guaranteed payouts or high pay paired with vague duties, not every paid internship.',
+  'urgency-pressure': 'Legitimate programs have real application deadlines. The concern is sudden time pressure paired with skipped interviews, private chat handoffs, or missing verification.',
+  'chat-only-hiring': 'Many recruiters answer quick questions on Messenger or Viber. This signal specifically looks for hiring flows that refuse official portals, school channels, or company email.',
+  'sensitive-information': 'Employers may legitimately collect IDs or payroll details after formal acceptance and school endorsement. The concern is asking for sensitive documents during initial screening.',
+}
+
 export const guideEntries = RULE_CATALOG.map((rule) => {
   const calibration = calibrationByCategory[rule.category]
   return {
@@ -50,7 +61,7 @@ export const guideEntries = RULE_CATALOG.map((rule) => {
     safetyTip: rule.nextAction,
     positiveExample: calibration?.positive ?? '',
     nonTriggeringExample: calibration?.nonTriggering ?? '',
-    falsePositiveRisk: calibration?.falsePositiveRisk ?? '',
+    falsePositiveRisk: guideContextNotes[rule.category],
     fixtureId: guideFixtures[rule.category] ?? 'suspicious-01',
   }
 })

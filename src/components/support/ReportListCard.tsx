@@ -33,8 +33,11 @@ export function ReportListCard({ report, selected, onSelect }: ReportListCardPro
           <p>{report.summary}</p>
           <div className="saved-report-meta tabular-nums">
             <span>{sourceLabel(report)}</span>
+            <span className="meta-dot" aria-hidden="true">·</span>
             <span>{report.riskScore}/100</span>
+            <span className="meta-dot" aria-hidden="true">·</span>
             <span>{report.flags.length} {report.flags.length === 1 ? 'signal' : 'signals'}</span>
+            <span className="meta-dot" aria-hidden="true">·</span>
             <span>{formatDate(report.createdAt)}</span>
           </div>
         </div>

@@ -211,17 +211,14 @@ p.muted-copy { margin: 0; }
 .provenance-note { color: var(--color-text-muted); font-size: 12px; }
 .safety-note { display: inline-flex; align-items: center; gap: 7px; margin: 0; color: var(--color-text-muted); font-family: var(--font-sans); font-size: 12px; line-height: 1.4; }
 .safety-note svg { flex: 0 0 auto; }
-.check-button { display: grid; width: 22px; height: 22px; flex: 0 0 auto; place-items: center; padding: 0; color: transparent; border: 1px solid var(--color-border-muted); border-radius: 5px; background: transparent; cursor: pointer; }
-.check-button:hover, .check-button.is-complete { color: var(--color-action-text); border-color: var(--color-action); background: var(--color-action); }
 .report-checklist { gap: 4px; }
 .report-checklist li { display: block; }
 .checklist-row-btn { display: flex; align-items: flex-start; width: 100%; min-height: 44px; gap: 11px; padding: 10px 10px; color: var(--color-text-secondary); border: 1px solid transparent; border-radius: 8px; background: transparent; cursor: pointer; font-size: 13px; line-height: 1.45; text-align: left; transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease, color var(--motion-fast) ease; }
 .checklist-row-btn:hover { color: var(--color-text); background: var(--color-surface-2); }
-.checklist-row-btn.is-complete .checklist-row-label { color: var(--color-text-muted); text-decoration: line-through; }
+.checklist-row-btn.is-complete .checklist-row-label:not(.checklist-row-detailed) { color: var(--color-text-muted); text-decoration: line-through; }
 .check-box { display: grid; width: 20px; height: 20px; flex: 0 0 auto; margin-top: 1px; place-items: center; color: transparent; border: 1px solid var(--color-border-muted); border-radius: 5px; background: var(--color-surface-input); transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease, color var(--motion-fast) ease; }
 .check-box.is-complete { color: var(--color-action-text); border-color: var(--color-action); background: var(--color-action); }
 .checklist-row-label { flex: 1; min-width: 0; }
-.full-checklist li > span.is-complete { color: var(--color-text-muted); text-decoration: line-through; }
 .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 11px 13px; border: 1px solid var(--color-border); border-radius: var(--radius-control); font-size: 13px; }
 .notice-text { flex: 1 1 200px; min-width: 0; }
 .notice-action { margin-left: auto; }
@@ -288,7 +285,8 @@ p.muted-copy { margin: 0; }
 .saved-report-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .saved-report-heading strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .saved-report-main p { overflow: hidden; margin: 5px 0; color: var(--color-text-muted); font-size: 13px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
-.saved-report-meta { display: flex; flex-wrap: wrap; gap: 8px 12px; color: var(--color-text-secondary); font-family: var(--font-mono); font-size: 12px; }
+.saved-report-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; color: var(--color-text-secondary); font-size: 12px; }
+.meta-dot { color: var(--color-text-muted); }
 .mobile-compare-bar { display: none; }
 .empty-inline { display: grid; justify-items: center; gap: 8px; padding: 36px 16px 16px; color: var(--color-text-muted); text-align: center; }
 .empty-inline strong { color: var(--color-text-secondary); font-size: 14px; }
@@ -355,7 +353,7 @@ p.muted-copy { margin: 0; }
 .guide-example-high .section-label { color: var(--color-risk-high-text); }
 .guide-example-medium .section-label { color: var(--color-risk-caution-text); }
 .guide-example-safe .section-label { color: var(--color-risk-low-text); }
-.guide-example blockquote { margin: 0; color: var(--color-text); font-size: 13px; line-height: 1.5; font-style: normal; }
+.guide-example blockquote { margin: 0; color: var(--color-text); font-size: 13px; line-height: 1.5; font-style: normal; text-wrap: pretty; }
 .guide-cta-row { display: flex; flex-wrap: wrap; margin-top: 4px; }
 .guide-next h2 { max-width: 300px; }
 .guide-next .signal-list { margin-top: 4px; }
@@ -434,9 +432,9 @@ p.muted-copy { margin: 0; }
   .score-readout { padding-left: 0; border-left: 0; text-align: left; }
   .auth-page { width: 100%; margin-top: 0; }
   .analyzer-layout, .report-grid, .support-grid, .saved-layout, .guide-detail-grid, .full-checklist, .checklist-depth-grid { grid-template-columns: 1fr; }
-  .mobile-compare-bar { position: fixed; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom)); left: 12px; z-index: 9; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid var(--color-action); border-radius: var(--radius-control); background: rgba(17, 24, 39, 0.96); box-shadow: var(--shadow-lift); color: var(--color-text-secondary); font-size: 13px; }
+  .mobile-compare-bar { position: fixed; right: 12px; bottom: calc(64px + env(safe-area-inset-bottom)); left: 12px; z-index: 9; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid var(--color-action); border-radius: var(--radius-control); background: #141e33; box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.55); color: var(--color-text-secondary); font-size: 13px; }
   .mobile-compare-bar strong { color: var(--color-text); }
-  .mobile-nav { position: fixed; right: 0; bottom: 0; left: 0; z-index: 10; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--color-border); background: rgba(11, 16, 32, 0.98); }
+  .mobile-nav { position: fixed; right: 0; bottom: 0; left: 0; z-index: 10; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--color-border); background: #0b1020; }
   .mobile-nav-link { display: grid; justify-items: center; gap: 4px; padding: 6px 2px; border-radius: 6px; font-size: 11px; white-space: nowrap; }
   .mobile-nav-link svg { width: 17px; height: 17px; }
   .brand-logo { width: 112px; height: 31px; }
