@@ -73,7 +73,6 @@ export function ConfirmDialog({ open, title, description, confirmLabel, onConfir
         <div className="confirm-dialog-heading">
           <span className={`confirm-dialog-icon${danger ? ' is-danger' : ''}`}><Icon icon="ph:warning-circle-duotone" width={19} height={19} aria-hidden="true" /></span>
           <div>
-            <p className="eyebrow">Confirm action</p>
             <h2 id={titleId}>{title}</h2>
           </div>
           <button className="modal-close" type="button" onClick={onCancel} aria-label="Close confirmation" title="Close confirmation"><Icon icon="ph:x" width={18} height={18} aria-hidden="true" /></button>

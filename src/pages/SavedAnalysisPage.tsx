@@ -17,7 +17,7 @@ export function SavedAnalysisPage() {
 
   if (isSupabaseConfigured && !user && !isAuthLoading) {
     return (
-      <SupportPage eyebrow="Saved > Report" title="Sign in required" description="Saved reports are private to your account.">
+      <SupportPage breadcrumb={{ label: 'Saved', to: '/saved', current: 'Report' }} title="Sign in required" description="Saved reports are private to your account.">
         <section className="panel empty-panel">
           <Icon icon="ph:lock-simple-duotone" width={28} height={28} aria-hidden="true" />
           <h2>Sign in to open this report.</h2>
@@ -30,7 +30,7 @@ export function SavedAnalysisPage() {
 
   if (isSupabaseConfigured && isAuthLoading) {
     return (
-      <SupportPage eyebrow="Saved > Report" title="Loading report" description="Checking your account before loading private report data.">
+      <SupportPage breadcrumb={{ label: 'Saved', to: '/saved', current: 'Report' }} title="Loading report" description="Checking your account before loading private report data.">
         <section className="panel empty-panel">
           <Icon icon="ph:magnifying-glass-duotone" width={28} height={28} aria-hidden="true" />
           <h2>Loading saved report</h2>
@@ -41,7 +41,7 @@ export function SavedAnalysisPage() {
   }
 
   const report = savedReports.find((item) => item.id === analysisId)
-  if (!report) return <SupportPage eyebrow="Saved > Report" title="Report not found" description="This private report may have been deleted or is not available in the current session."><section className="panel empty-panel"><Icon icon="ph:warning-circle-duotone" width={28} height={28} aria-hidden="true" /><h2>That report is unavailable.</h2><Link className="button button-primary" to="/saved">Back to Saved</Link></section></SupportPage>
+  if (!report) return <SupportPage breadcrumb={{ label: 'Saved', to: '/saved', current: 'Not found' }} title="Report not found" description="This private report may have been deleted or is not available in the current session."><section className="panel empty-panel"><Icon icon="ph:warning-circle-duotone" width={28} height={28} aria-hidden="true" /><h2>That report is unavailable.</h2><Link className="button button-primary" to="/saved">Back to Saved</Link></section></SupportPage>
 
   const confirmDelete = async () => {
     setIsDeleteDialogOpen(false)
@@ -56,10 +56,12 @@ export function SavedAnalysisPage() {
     navigate('/saved', { replace: true })
   }
 
+  const title = reportTitle(report)
+
   return <>
-    <SupportPage eyebrow="Saved > Report" title={reportTitle(report)} description={`Saved ${formatDate(report.createdAt)}`} actions={<Link className="button button-secondary" to="/saved"><Icon icon="ph:arrow-left" width={16} height={16} aria-hidden="true" />Back to Saved</Link>}>
+    <SupportPage breadcrumb={{ label: 'Saved', to: '/saved', current: title }} title={title} description={`Saved ${formatDate(report.createdAt)}`} actions={<Link className="button button-secondary" to="/saved"><Icon icon="ph:arrow-left" width={16} height={16} aria-hidden="true" />Back to Saved</Link>}>
       {deleteError && <div className="notice notice-error" role="alert"><Icon icon="ph:warning-circle" width={16} height={16} aria-hidden="true" />{deleteError}</div>}
-      <div className="detail-actions"><button className="button button-secondary" type="button" onClick={() => setIsDeleteDialogOpen(true)} disabled={isDeleting}><Icon icon="ph:trash" width={16} height={16} aria-hidden="true" />{isDeleting ? 'Deleting...' : 'Delete report'}</button><Link className="button button-secondary" to={`/compare?ids=${report.id}`}><Icon icon="ph:check-square" width={16} height={16} aria-hidden="true" />Compare reports</Link></div>
+      <div className="detail-actions"><button className="button button-danger-outline" type="button" onClick={() => setIsDeleteDialogOpen(true)} disabled={isDeleting}><Icon icon="ph:trash" width={16} height={16} aria-hidden="true" />{isDeleting ? 'Deleting...' : 'Delete report'}</button><Link className="button button-secondary" to={`/compare?ids=${report.id}`}><Icon icon="ph:check-square" width={16} height={16} aria-hidden="true" />Compare reports</Link></div>
       <AnalysisReportView key={report.id} report={report} onToggleChecklist={(checklistId) => toggleChecklistItem(report.id, checklistId)} />
     </SupportPage>
     <ConfirmDialog open={isDeleteDialogOpen} title="Delete this report?" description="This private report and its saved checklist progress will be permanently removed." confirmLabel="Delete report" danger onCancel={() => setIsDeleteDialogOpen(false)} onConfirm={() => void confirmDelete()} />

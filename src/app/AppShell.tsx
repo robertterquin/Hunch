@@ -26,7 +26,7 @@ function titleForPath(pathname: string) {
 }
 
 export function AppShell() {
-  const { user, isAuthLoading } = useAppState()
+  const { user, isAuthLoading, isSupabaseConfigured } = useAppState()
   const location = useLocation()
   useEffect(() => {
     document.title = titleForPath(location.pathname)
@@ -34,7 +34,9 @@ export function AppShell() {
   const displayName = typeof user?.user_metadata?.display_name === 'string' ? user.user_metadata.display_name.trim() : ''
   const firstName = displayName.split(/\s+/)[0]
   const accountInitial = (firstName?.[0] ?? user?.email?.[0] ?? 'U').toUpperCase()
-  const accountName = displayName || user?.email?.split('@')[0] || 'Sign in'
+  const accountName = isSupabaseConfigured ? (displayName || user?.email?.split('@')[0] || 'Sign in') : 'Local session'
+  const accountTarget = user || !isSupabaseConfigured ? '/settings' : '/auth/sign-in'
+  const accountAriaLabel = user ? 'Open account settings' : isSupabaseConfigured ? 'Sign in' : 'Open local session settings'
 
   return (
     <MotionConfig reducedMotion="user">
@@ -59,7 +61,7 @@ export function AppShell() {
         </nav>
 
         <div className="topbar-actions">
-          <Link className="account-link" to={user ? '/settings' : '/auth/sign-in'} aria-label={user ? 'Open account settings' : 'Sign in'}>
+          <Link className="account-link" to={accountTarget} aria-label={accountAriaLabel}>
             {user && <span className="account-avatar" aria-hidden="true">{accountInitial}</span>}
             <span className="account-name">{isAuthLoading ? 'Checking...' : accountName}</span>
           </Link>

@@ -35,7 +35,7 @@ export function SavedPage() {
 
   if (isSupabaseConfigured && !user && !isAuthLoading) {
     return (
-      <SupportPage eyebrow="Saved" title="Your saved checks" description="Saved reports are private to your account." actions={<Link className="button button-primary" to="/analyze"><Icon icon="ph:arrow-right" width={16} height={16} aria-hidden="true" />New analysis</Link>}>
+      <SupportPage title="Your saved checks" description="Saved reports are private to your account." actions={<Link className="button button-primary" to="/analyze"><Icon icon="ph:arrow-right" width={16} height={16} aria-hidden="true" />New analysis</Link>}>
         <section className="panel empty-panel">
           <Icon icon="ph:lock-simple-duotone" width={28} height={28} aria-hidden="true" />
           <h2>Sign in to open Saved.</h2>
@@ -48,7 +48,7 @@ export function SavedPage() {
 
   if (isSupabaseConfigured && isAuthLoading) {
     return (
-      <SupportPage eyebrow="Saved" title="Your saved checks" description="Loading your private reports.">
+      <SupportPage title="Your saved checks" description="Loading your private reports.">
         <section className="panel empty-panel">
           <Icon icon="ph:magnifying-glass-duotone" width={28} height={28} aria-hidden="true" />
           <h2>Loading saved reports</h2>
@@ -59,7 +59,7 @@ export function SavedPage() {
   }
 
   return (
-    <SupportPage eyebrow="Saved" title="Your saved checks" description="Keep private report snapshots here so you can review or compare them later." actions={<Link className="button button-primary" to="/analyze"><Icon icon="ph:arrow-right" width={16} height={16} aria-hidden="true" />New analysis</Link>}>
+    <SupportPage title="Your saved checks" description="Keep private report snapshots here so you can review or compare them later." actions={<Link className="button button-primary" to="/analyze"><Icon icon="ph:arrow-right" width={16} height={16} aria-hidden="true" />New analysis</Link>}>
       <section className="saved-layout">
         <div className="saved-list-panel panel">
           <div className="saved-toolbar">

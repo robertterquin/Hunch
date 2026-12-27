@@ -7,7 +7,6 @@ export function RouteErrorView() {
         <div className="page-stack support-page">
           <section className="page-heading">
             <div>
-              <p className="eyebrow">Unexpected error</p>
               <h1>Something went wrong loading this page.</h1>
               <p className="page-intro">
                 A network interruption or recent update may have prevented this screen from loading. Reload to try again.

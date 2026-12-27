@@ -5,7 +5,6 @@ import { SupportPage } from '../components/support/SupportPage'
 export function NotFoundPage() {
   return (
     <SupportPage
-      eyebrow="Not found"
       title="This page does not exist."
       description="The link may be outdated or mistyped. You can return to the analyzer to check an OJT or internship listing."
     >

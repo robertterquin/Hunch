@@ -71,7 +71,7 @@ export function ComparePage() {
 
   if (isSupabaseConfigured && !user && !isAuthLoading) {
     return (
-      <SupportPage eyebrow="Saved > Compare" title="Compare saved listings" description="Saved reports are private to your account." actions={<Link className="button button-primary" to="/analyze"><Icon icon="ph:arrow-right" width={16} height={16} aria-hidden="true" />New analysis</Link>}>
+      <SupportPage breadcrumb={{ label: 'Saved', to: '/saved', current: 'Compare' }} title="Compare saved listings" description="Saved reports are private to your account." actions={<Link className="button button-primary" to="/analyze"><Icon icon="ph:arrow-right" width={16} height={16} aria-hidden="true" />New analysis</Link>}>
         <section className="panel empty-panel">
           <Icon icon="ph:lock-simple-duotone" width={28} height={28} aria-hidden="true" />
           <h2>Sign in to compare saved reports.</h2>
@@ -84,7 +84,7 @@ export function ComparePage() {
 
   if (isSupabaseConfigured && isAuthLoading) {
     return (
-      <SupportPage eyebrow="Saved > Compare" title="Compare saved listings" description="Loading your private reports.">
+      <SupportPage breadcrumb={{ label: 'Saved', to: '/saved', current: 'Compare' }} title="Compare saved listings" description="Loading your private reports.">
         <section className="panel empty-panel">
           <Icon icon="ph:magnifying-glass-duotone" width={28} height={28} aria-hidden="true" />
           <h2>Loading saved reports</h2>
@@ -95,7 +95,7 @@ export function ComparePage() {
   }
 
   return (
-    <SupportPage eyebrow="Saved > Compare" title="Compare saved listings" description="Compare visible evidence, context notes, and missing details without treating a lower score as guaranteed safe." actions={<Link className="button button-secondary" to="/saved"><Icon icon="ph:arrow-left" width={16} height={16} aria-hidden="true" />Back to Saved</Link>}>
+    <SupportPage breadcrumb={{ label: 'Saved', to: '/saved', current: 'Compare' }} title="Compare saved listings" description="Compare visible evidence, context notes, and missing details without treating a lower score as guaranteed safe." actions={<Link className="button button-secondary" to="/saved"><Icon icon="ph:arrow-left" width={16} height={16} aria-hidden="true" />Back to Saved</Link>}>
       <section className="panel compare-selector">
         <div className="compare-selector-bar">
           <div>

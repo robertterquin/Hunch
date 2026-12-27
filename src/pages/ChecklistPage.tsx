@@ -19,7 +19,6 @@ export function ChecklistPage() {
 
   return (
     <SupportPage
-      eyebrow="Checklist"
       title="Before you apply"
       description="Run through the essentials for any OJT listing, then follow the specific actions tied to a checked report."
       actions={

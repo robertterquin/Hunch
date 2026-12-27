@@ -1,26 +1,59 @@
+import rawFixtureData from '../../fixtures/hunch-analysis-fixtures.json'
 import { getFixtureTitle } from './analysisFixtures'
 import { RULE_CATALOG } from './ruleCatalog'
-import type { AnalysisReport, SourceType } from '../types/analysis'
+import type { AnalysisReport, RiskCategory, SourceType } from '../types/analysis'
 
-const guideFixtures: Partial<Record<string, string>> = {
+interface CalibrationEntry {
+  category: RiskCategory
+  positive: string
+  nonTriggering: string
+  falsePositiveRisk: string
+  expectedSeverity: 'medium' | 'high'
+}
+
+const calibrationByCategory = Object.fromEntries(
+  (rawFixtureData.ruleCalibration as CalibrationEntry[]).map((entry) => [entry.category, entry]),
+) as Partial<Record<RiskCategory, CalibrationEntry>>
+
+const guideFixtures: Partial<Record<RiskCategory, string>> = {
   'payment-request': 'suspicious-01',
   'suspicious-email': 'informal-01',
   'vague-company': 'incomplete-01',
   'vague-role': 'incomplete-01',
   'unrealistic-compensation': 'suspicious-01',
   'urgency-pressure': 'suspicious-01',
-  'chat-only-hiring': 'suspicious-01',
+  'chat-only-hiring': 'incomplete-01',
   'sensitive-information': 'suspicious-01',
 }
 
-export const guideEntries = RULE_CATALOG.map((rule) => ({
-  id: rule.category,
-  title: rule.title,
-  description: rule.explanation,
-  rationale: rule.rationale,
-  safetyTip: rule.nextAction,
-  fixtureId: guideFixtures[rule.category] ?? 'suspicious-01',
-}))
+const guideIcons: Record<RiskCategory, string> = {
+  'payment-request': 'ph:warning-circle-duotone',
+  'sensitive-information': 'ph:lock-simple-duotone',
+  'suspicious-email': 'ph:magnifying-glass-duotone',
+  'vague-company': 'ph:file-magnifying-glass',
+  'vague-role': 'ph:list-checks-duotone',
+  'unrealistic-compensation': 'ph:file-text',
+  'urgency-pressure': 'ph:warning-circle',
+  'chat-only-hiring': 'ph:link-simple',
+}
+
+export const guideEntries = RULE_CATALOG.map((rule) => {
+  const calibration = calibrationByCategory[rule.category]
+  return {
+    id: rule.category,
+    title: rule.title,
+    severity: rule.severity,
+    scoreImpact: rule.scoreImpact,
+    icon: guideIcons[rule.category],
+    description: rule.explanation,
+    rationale: rule.rationale,
+    safetyTip: rule.nextAction,
+    positiveExample: calibration?.positive ?? '',
+    nonTriggeringExample: calibration?.nonTriggering ?? '',
+    falsePositiveRisk: calibration?.falsePositiveRisk ?? '',
+    fixtureId: guideFixtures[rule.category] ?? 'suspicious-01',
+  }
+})
 
 export const sourceLabels: Record<SourceType, string> = {
   facebook: 'Facebook',
