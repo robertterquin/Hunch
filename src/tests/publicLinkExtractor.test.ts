@@ -40,6 +40,16 @@ describe('public-link extractor safeguards', () => {
     expect(isBlockedIpAddress('::ffff:7f00:1')).toBe(true)
     expect(isBlockedIpAddress('fd00::1')).toBe(true)
     expect(isBlockedIpAddress('2001:db8::1')).toBe(true)
+    expect(isBlockedIpAddress('64:ff9b::169.254.169.254')).toBe(true)
+    expect(isBlockedIpAddress('2002:7f00:0001::')).toBe(true)
+    expect(isBlockedIpAddress('100::1')).toBe(true)
+    expect(isBlockedIpAddress('fec0::1')).toBe(true)
+    expect(isBlockedIpAddress('fe80::1%eth0')).toBe(true)
+    expect(isBlockedIpAddress('203.0.113.5')).toBe(true)
+    expect(isBlockedIpAddress('198.51.100.12')).toBe(true)
+    expect(isBlockedIpAddress('192.0.2.1')).toBe(true)
+    expect(isBlockedIpAddress('203.0.1.10')).toBe(false)
+    expect(isBlockedIpAddress('198.51.10.20')).toBe(false)
     expect(isBlockedIpAddress('8.8.8.8')).toBe(false)
   })
 
@@ -63,10 +73,17 @@ describe('public-link extractor safeguards', () => {
     expect(parsePublicUrl('https://careers.dropbox.com/intern').hostname).toBe('careers.dropbox.com')
   })
 
-  it('extracts readable HTML and rejects pages outside the analysis text range', () => {
+  it('extracts readable HTML including job headers and form-wrapped portals while rejecting out-of-range pages', () => {
     const page = extractReadableHtml(pageHtml, 'https://jobs.example.test/ojt')
     expect(page.title).toBe('Public Marketing OJT')
     expect(page.text).toContain('named company')
+
+    const formWrappedPortal = '<html><head><title>Portal OJT</title></head><body><form><header><h1>Brightline Digital Services</h1></header><p>Web Operations OJT for 400 hours under supervisor Ana Reyes with official careers application details.</p><button>Apply now</button></form></body></html>'
+    const extractedPortal = extractReadableHtml(formWrappedPortal, 'https://portal.example.test/ojt')
+    expect(extractedPortal.text).toContain('Brightline Digital Services')
+    expect(extractedPortal.text).toContain('Ana Reyes')
+    expect(extractedPortal.text).not.toContain('Apply now')
+
     expect(() => extractReadableHtml('<html><body>Too short</body></html>', 'https://jobs.example.test/ojt')).toThrow(LinkExtractionError)
     expect(() => extractReadableHtml(`<html><body>${'listing text '.repeat(1_100)}</body></html>`, 'https://jobs.example.test/ojt')).toThrow(LinkExtractionError)
   })

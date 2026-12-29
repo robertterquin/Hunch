@@ -4,7 +4,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { Readability } from '@mozilla/readability'
 import { parseHTML } from 'linkedom'
 import { z } from 'zod'
-import { Agent, interceptors } from 'undici'
+import { Agent, fetch as undiciFetch, interceptors } from 'undici'
 import { isRequestBodyTooLarge, MAX_LINK_BODY_BYTES } from './request-body.js'
 import { consumeRateLimit, sendRateLimited } from './rate-limit.js'
 
@@ -41,22 +41,40 @@ export function parseExtractLinkBody(body: unknown) {
 function isBlockedIpv4(address: string) {
   const octets = address.split('.').map(Number)
   if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)) return true
-  const [a, b] = octets
+  const [a, b, c] = octets
   return a === 0
     || a === 10
     || a === 127
     || (a === 100 && b >= 64 && b <= 127)
     || (a === 169 && b === 254)
     || (a === 172 && b >= 16 && b <= 31)
-    || (a === 192 && (b === 0 || b === 168))
-    || (a === 198 && (b === 18 || b === 19 || b === 51))
-    || (a === 203 && b === 0)
+    || (a === 192 && b === 0 && (c === 0 || c === 2))
+    || (a === 192 && b === 88 && c === 99)
+    || (a === 192 && b === 168)
+    || (a === 198 && (b === 18 || b === 19))
+    || (a === 198 && b === 51 && c === 100)
+    || (a === 203 && b === 0 && c === 113)
     || a >= 224
 }
 
+function ipv4FromGroups(high: number, low: number) {
+  return `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`
+}
+
 function expandIpv6(address: string) {
-  const [head, tail] = address.split('::')
-  if (address.split('::').length > 2) return null
+  let normalized = address
+  const trailingIpv4 = normalized.match(/:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/)
+  if (trailingIpv4) {
+    const octets = trailingIpv4[1].split('.').map(Number)
+    if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)) return null
+    const high = ((octets[0] << 8) | octets[1]).toString(16)
+    const low = ((octets[2] << 8) | octets[3]).toString(16)
+    normalized = `${normalized.slice(0, normalized.length - trailingIpv4[1].length)}${high}:${low}`
+  }
+
+  const parts = normalized.split('::')
+  if (parts.length > 2) return null
+  const [head, tail] = parts
   const parseGroups = (part: string | undefined) => part ? part.split(':').filter(Boolean).map((group) => {
     if (!/^[0-9a-f]{1,4}$/i.test(group)) return NaN
     return Number.parseInt(group, 16)
@@ -64,24 +82,34 @@ function expandIpv6(address: string) {
   const headGroups = parseGroups(head)
   const tailGroups = parseGroups(tail)
   if ([...headGroups, ...tailGroups].some((group) => Number.isNaN(group)) || headGroups.length + tailGroups.length > 8) return null
-  if (!address.includes('::') && headGroups.length !== 8) return null
+  if (!normalized.includes('::') && headGroups.length !== 8) return null
   return [...headGroups, ...Array(8 - headGroups.length - tailGroups.length).fill(0), ...tailGroups]
 }
 
 export function isBlockedIpAddress(address: string) {
   const normalized = address.toLowerCase().replace(/^\[|\]$/g, '')
+  if (normalized.includes('%')) return true
   if (isIP(normalized) === 4) return isBlockedIpv4(normalized)
   if (isIP(normalized) !== 6) return true
-  const mappedIpv4 = normalized.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/)
-  if (mappedIpv4) return isBlockedIpv4(mappedIpv4[1])
   const groups = expandIpv6(normalized)
   if (!groups) return true
-  const isMapped = groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff
-  if (isMapped) return isBlockedIpv4(`${groups[6] >> 8}.${groups[6] & 255}.${groups[7] >> 8}.${groups[7] & 255}`)
+  const isIpv4Mapped = groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff
+  if (isIpv4Mapped) return isBlockedIpv4(ipv4FromGroups(groups[6], groups[7]))
+  const isIpv4Translated = groups.slice(0, 4).every((group) => group === 0) && groups[4] === 0xffff && groups[5] === 0
+  if (isIpv4Translated) return isBlockedIpv4(ipv4FromGroups(groups[6], groups[7]))
+  const isIpv4Compatible = groups.slice(0, 6).every((group) => group === 0) && (groups[6] !== 0 || groups[7] > 1)
+  if (isIpv4Compatible) return isBlockedIpv4(ipv4FromGroups(groups[6], groups[7]))
+  const isNat64 = groups[0] === 0x0064 && groups[1] === 0xff9b && (
+    groups.slice(2, 6).every((group) => group === 0) || groups[2] === 0x0001
+  )
+  if (isNat64) return true
+  if (groups[0] === 0x2002 && isBlockedIpv4(ipv4FromGroups(groups[1], groups[2]))) return true
   const first = groups[0]
   return groups.every((group) => group === 0)
     || (groups.slice(0, 7).every((group) => group === 0) && groups[7] === 1)
+    || (first === 0x0100 && groups[1] === 0 && groups[2] === 0 && groups[3] === 0)
     || (first & 0xffc0) === 0xfe80
+    || (first & 0xffc0) === 0xfec0
     || (first & 0xfe00) === 0xfc00
     || (first & 0xff00) === 0xff00
     || (first === 0x2001 && groups[1] === 0x0db8)
@@ -173,7 +201,16 @@ async function readLimitedBody(response: Response) {
     bytes.set(chunk, offset)
     offset += chunk.byteLength
   }
-  return new TextDecoder().decode(bytes)
+  const charsetMatch = response.headers.get('content-type')?.match(/charset=([^;\s]+)/i)
+  const charset = charsetMatch?.[1]?.replace(/^["']|["']$/g, '').trim()
+  if (charset) {
+    try {
+      return new TextDecoder(charset).decode(bytes)
+    } catch {
+      // Fall back to UTF-8 for unrecognized charset labels.
+    }
+  }
+  return new TextDecoder('utf-8').decode(bytes)
 }
 
 function normalizeText(value: string) {
@@ -196,7 +233,7 @@ export function extractReadableHtml(html: string, pageUrl: string) {
     validateExtractedText(text)
     return { url: pageUrl, title: undefined, text }
   }
-  document.querySelectorAll('script, style, noscript, svg, canvas, iframe, form, nav, footer, header, aside').forEach((element) => element.remove())
+  document.querySelectorAll('script, style, noscript, svg, canvas, iframe, nav, footer, aside, button, input, select, textarea').forEach((element) => element.remove())
   let article: ReturnType<Readability['parse']> | null
   try {
     article = new Readability(document as unknown as Document, { charThreshold: 20 }).parse()
@@ -228,8 +265,15 @@ async function fetchPinnedUrl(url: URL, verifiedHost: VerifiedHost | void, fetch
     },
   })
   try {
-    const response = await (fetchFn as unknown as (input: URL, options: RequestInit & { dispatcher: Agent }) => Promise<Response>)(url, { ...init, dispatcher })
-    return { response, close: () => dispatcher.close() }
+    const response = await undiciFetch(url, {
+      method: init.method,
+      redirect: init.redirect,
+      credentials: init.credentials,
+      headers: init.headers as Record<string, string>,
+      signal: init.signal ?? undefined,
+      dispatcher,
+    })
+    return { response: response as unknown as Response, close: () => dispatcher.close() }
   } catch (error) {
     await dispatcher.close()
     throw error
