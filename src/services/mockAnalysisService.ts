@@ -18,8 +18,8 @@ function deriveListingTitle(text: string) {
   const firstLine = text.split(/\r?\n/).map((line) => line.replace(/\s+/g, ' ').trim()).find(Boolean) ?? ''
   if (!firstLine) return 'Submitted listing'
   if (firstLine.length <= 64) return firstLine.replace(/[.!?]+$/, '') || 'Submitted listing'
-  const clipped = firstLine.slice(0, 61).replace(/\s+\S*$/, '').trim()
-  return `${clipped || firstLine.slice(0, 61)}...`
+  const clipped = firstLine.slice(0, 61).replace(/\s+\S*$/, '').trim().replace(/[.!?,;:]+$/, '')
+  return `${clipped || firstLine.slice(0, 61).replace(/[.!?,;:]+$/, '')}...`
 }
 
 function makeFlags(result: RuleEngineResult) {

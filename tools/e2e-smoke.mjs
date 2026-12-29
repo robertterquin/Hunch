@@ -197,6 +197,10 @@ async function run() {
     assert(desktopAboveFold.textareaVisible && desktopAboveFold.submitVisible, 'Analyze textarea and submit CTA must fit above the 900px desktop fold')
 
     await evalJs(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('Try a sample'))?.click()`)
+    const sampleMenuCount = await waitFor(`document.querySelectorAll('#sample-picker-menu [role="menuitem"]').length === 3 ? 3 : 0`, '3-tier sample picker opened')
+    assert(sampleMenuCount === 3, 'Try a sample must display High-risk, Caution, and Low-risk presets')
+    await saveShot('phase4-sample-menu')
+    await evalJs(`document.querySelector('#sample-picker-menu [role="menuitem"]')?.click()`)
     const sampleState = await waitFor(`(() => {
       const select = document.getElementById('source');
       const textarea = document.getElementById('listing');
@@ -217,6 +221,8 @@ async function run() {
         highlightCount: panel.querySelectorAll('.evidence-mark').length,
         flagCount: panel.querySelectorAll('.flag-card').length,
         hasCopyBrief: Array.from(panel.querySelectorAll('button')).some((b) => b.textContent?.includes('Copy brief')),
+        hasEditRecheck: Array.from(panel.querySelectorAll('button')).some((b) => b.textContent?.includes('Edit & re-check')),
+        hasVerifyMessage: Boolean(panel.querySelector('.verify-message-details')),
       };
     })()`, 'analysis report rendered')
     assert(reportState.hasUncertainty, 'report should display uncertainty copy')
@@ -226,6 +232,22 @@ async function run() {
     assert(reportState.highlightCount >= 3, `expected at least 3 inline evidence highlights, got ${reportState.highlightCount}`)
     assert(reportState.flagCount >= 4, `expected at least 4 warning flags, got ${reportState.flagCount}`)
     assert(reportState.hasCopyBrief, 'report header should include Copy brief action')
+    assert(reportState.hasEditRecheck, 'report header should include Edit & re-check action')
+    assert(reportState.hasVerifyMessage, 'report should include tailored verification message drawer')
+
+    // Expand verification message generator, check default coordinator draft & switch to recruiter draft
+    await evalJs(`document.querySelector('#analysis-result .verify-message-details summary')?.click()`)
+    const coordinatorDraft = await waitFor(`document.querySelector('#analysis-result .verify-message-preview')?.textContent`, 'coordinator draft rendered')
+    assert(coordinatorDraft.includes("Hello Ma'am/Sir") && coordinatorDraft.includes('High risk'), 'high-risk report should default verification message to OJT coordinator')
+    await evalJs(`Array.from(document.querySelectorAll('#analysis-result .audience-tab')).find((b) => b.textContent?.includes('To recruiter'))?.click()`)
+    const recruiterDraft = await waitFor(`(() => {
+      const text = document.querySelector('#analysis-result .verify-message-preview')?.textContent || '';
+      return text.includes("school's OJT clearance") ? text : null;
+    })()`, 'recruiter draft rendered')
+    assert(recruiterDraft.includes('no payment or deposit') && recruiterDraft.includes('government IDs'), 'recruiter verification draft must prioritize payment and ID questions')
+    await evalJs(`document.querySelector('#analysis-result .verify-message-details')?.scrollIntoView({ behavior: 'instant', block: 'center' })`)
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    await saveShot('phase4-verify-message')
 
     // Click an inline evidence highlight and verify it expands the matching flag card
     await evalJs(`document.querySelector('#analysis-result .evidence-mark')?.click()`)
@@ -345,6 +367,13 @@ async function run() {
     }))()`)
     assert(savedDetailState.hasListingText && savedDetailState.hasPositiveSignals, 'Saved low-risk report should display submitted listing text and positive verification signals')
     await saveShot('desktop-saved-low-risk')
+
+    // Verify Edit & re-check from Saved Detail loads the saved listing straight into Analyze
+    await evalJs(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('Edit & re-check'))?.click()`)
+    const loadedForRecheck = await waitFor(`window.location.pathname === '/analyze' && document.getElementById('listing')?.value?.includes('Brightline Digital Services')`, 'Edit & re-check loaded saved report text into Analyze')
+    assert(Boolean(loadedForRecheck), 'Edit & re-check from Saved Detail must populate Analyze textarea')
+
+    await goto('/saved/saved-brightline')
     await evalJs(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('Delete report'))?.click()`)
     await waitFor(`Boolean(document.querySelector('[role="dialog"]'))`, 'delete confirm dialog')
     await evalJs(`document.querySelector('[role="dialog"] .button-danger')?.click()`)

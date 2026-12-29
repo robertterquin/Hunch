@@ -205,7 +205,7 @@ function detectFinding(rule: RuleDefinition, normalized: NormalizedListing) {
     case 'vague-company-identity':
       return firstMatch(
         text,
-        /\b(?:our\s+)?company name(?: and website)?\s+(?:will be shared|not provided)[^.!?\n]{0,120}|\b(?:no|without)\s+(?:company|organization)\s+(?:name|details)\b/i,
+        /\b(?:our\s+)?company\s+(?:name(?: and website)?|details|info(?:rmation)?)\s+(?:will be shared|not provided)[^.!?\n]{0,120}|\b(?:no|without)\s+(?:company|organization)\s+(?:name|details)\b/i,
       ) ?? (
         !hasNamedOrganization(text)
           ? firstMatch(text, /\b(?:our|the)\s+(?:growing|leading|new|local)?\s*company\b(?!\s+name)/i)
