@@ -45,8 +45,15 @@ p { text-wrap: pretty; }
 .field-label-row .field-label { margin: 0; }
 .field-inline-actions { display: inline-flex; align-items: center; gap: 6px; }
 .inline-action-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 10px; color: var(--color-text-secondary); border: 1px solid var(--color-border-muted); border-radius: 7px; background: transparent; cursor: pointer; font-size: 12px; font-weight: 600; transition: color var(--motion-fast) ease, border-color var(--motion-fast) ease, background var(--motion-fast) ease; }
-.inline-action-btn:hover:not(:disabled) { color: var(--color-text); border-color: var(--color-action); background: var(--color-action-surface); }
+.inline-action-btn:hover:not(:disabled), .inline-action-btn.is-open { color: var(--color-text); border-color: var(--color-action); background: var(--color-action-surface); }
 .inline-action-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+.sample-picker { position: relative; display: inline-flex; }
+.sample-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; display: grid; gap: 3px; width: min(304px, calc(100vw - 44px)); padding: 6px; border: 1px solid var(--color-border-muted); border-radius: var(--radius-control); background: #141e33; box-shadow: var(--shadow-lift); }
+.sample-menu-item { display: grid; gap: 3px; width: 100%; min-height: 44px; padding: 9px 10px; color: var(--color-text); border: 0; border-radius: 7px; background: transparent; cursor: pointer; text-align: left; transition: background var(--motion-fast) ease; }
+.sample-menu-item:hover, .sample-menu-item:focus-visible { background: var(--color-surface-2); }
+.sample-menu-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sample-menu-header strong { font-size: 13px; font-weight: 600; }
+.sample-menu-item small { color: var(--color-text-muted); font-size: 12px; line-height: 1.35; }
 .source-field-row { margin-top: 14px; }
 .source-field-row .field-label { margin: 0 0 6px; }
 select, input, textarea { width: 100%; color: var(--color-text); border: 1px solid var(--color-border-muted); border-radius: var(--radius-control); background: var(--color-surface-input); outline: none; transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease; }

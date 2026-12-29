@@ -28,6 +28,7 @@ interface AnalysisReportViewProps {
   report: AnalysisReport
   id?: string
   onToggleChecklist?: (checklistId: string) => void
+  onEditAndRecheck?: () => void
   onSave?: () => void
   isSaved?: boolean
   isSaving?: boolean
@@ -51,7 +52,7 @@ function fallbackCopyText(text: string): boolean {
   }
 }
 
-export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSaved = false, isSaving = false }: AnalysisReportViewProps) {
+export function AnalysisReportView({ report, id, onToggleChecklist, onEditAndRecheck, onSave, isSaved = false, isSaving = false }: AnalysisReportViewProps) {
   const [expandedFlagId, setExpandedFlagId] = useState<string | null>(null)
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle')
   const copyTimerRef = useRef<number | null>(null)
@@ -129,6 +130,12 @@ export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSa
             <small>risk estimate</small>
           </div>
           <div className="report-header-actions">
+            {onEditAndRecheck && (
+              <button className="button button-secondary button-compact" type="button" onClick={onEditAndRecheck}>
+                <Icon icon="ph:arrow-counter-clockwise" width={15} height={15} aria-hidden="true" />
+                Edit &amp; re-check
+              </button>
+            )}
             <button className="button button-secondary button-compact" type="button" onClick={() => void handleCopySummary()} aria-live="polite">
               <Icon icon={copyStatus === 'copied' ? 'ph:check-bold' : copyStatus === 'error' ? 'ph:warning-circle' : 'ph:file-text'} width={15} height={15} aria-hidden="true" />
               {copyStatus === 'copied' ? 'Copied brief' : copyStatus === 'error' ? 'Copy unavailable' : 'Copy brief'}

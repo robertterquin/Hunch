@@ -57,12 +57,23 @@ export function SavedAnalysisPage() {
   }
 
   const title = reportTitle(report)
+  const handleEditAndRecheck = () => {
+    navigate('/analyze', {
+      state: {
+        editReport: {
+          text: report.originalText,
+          sourceType: report.sourceType,
+          title,
+        },
+      },
+    })
+  }
 
   return <>
     <SupportPage breadcrumb={{ label: 'Saved', to: '/saved', current: title }} title={title} description={`Saved ${formatDate(report.createdAt)}`} actions={<Link className="button button-secondary" to="/saved"><Icon icon="ph:arrow-left" width={16} height={16} aria-hidden="true" />Back to Saved</Link>}>
       {deleteError && <div className="notice notice-error" role="alert"><Icon icon="ph:warning-circle" width={16} height={16} aria-hidden="true" />{deleteError}</div>}
       <div className="detail-actions"><button className="button button-danger-outline" type="button" onClick={() => setIsDeleteDialogOpen(true)} disabled={isDeleting}><Icon icon="ph:trash" width={16} height={16} aria-hidden="true" />{isDeleting ? 'Deleting...' : 'Delete report'}</button><Link className="button button-secondary" to={`/compare?ids=${report.id}`}><Icon icon="ph:check-square" width={16} height={16} aria-hidden="true" />Compare reports</Link></div>
-      <AnalysisReportView key={report.id} report={report} onToggleChecklist={(checklistId) => toggleChecklistItem(report.id, checklistId)} />
+      <AnalysisReportView key={report.id} report={report} onToggleChecklist={(checklistId) => toggleChecklistItem(report.id, checklistId)} onEditAndRecheck={handleEditAndRecheck} />
     </SupportPage>
     <ConfirmDialog open={isDeleteDialogOpen} title="Delete this report?" description="This private report and its saved checklist progress will be permanently removed." confirmLabel="Delete report" danger onCancel={() => setIsDeleteDialogOpen(false)} onConfirm={() => void confirmDelete()} />
   </>

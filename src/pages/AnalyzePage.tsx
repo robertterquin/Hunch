@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Icon } from '@iconify/react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { AnalysisReportView } from '../components/AnalysisReportView'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useAppState } from '../app/stateContext'
 import { getFixtureById } from '../data/analysisFixtures'
 import { analyzePublicLink, detectSocialPlatform, normalizePublicLinkInput } from '../services/linkAnalysisService'
 import { analyzeListingWithExplanation } from '../services/openaiAnalysisService'
-import type { AnalysisReport, SourceType } from '../types/analysis'
+import type { AnalysisReport, RiskLevel, SourceType } from '../types/analysis'
 
 const sourceOptions: Array<{ value: SourceType; label: string }> = [
   { value: 'facebook', label: 'Facebook' },
@@ -31,6 +31,52 @@ type AnalysisStage = 'idle' | 'reading-link' | 'scanning' | 'explaining'
 const shortSampleListing = 'URGENT: OJT students needed for easy online office work. Earn PHP 25,000/month. Pay a PHP 1,000 training fee today. Send your government ID to our recruiter on WhatsApp. Company details will be shared after payment.'
 const DRAFT_STORAGE_KEY = 'hunch.analyze-draft'
 const MAX_AI_LISTING_LENGTH = 12_000
+
+interface SamplePreset {
+  id: string
+  fixtureId: string
+  tier: RiskLevel
+  tierLabel: string
+  title: string
+  subtitle: string
+  textOverride?: string
+}
+
+const samplePresets: readonly SamplePreset[] = [
+  {
+    id: 'high-risk',
+    fixtureId: 'suspicious-01',
+    tier: 'high-risk',
+    tierLabel: 'High risk',
+    title: 'Upfront fee & ID request',
+    subtitle: 'Training fee, government ID & WhatsApp-only',
+    textOverride: shortSampleListing,
+  },
+  {
+    id: 'caution',
+    fixtureId: 'incomplete-01',
+    tier: 'caution',
+    tierLabel: 'Caution',
+    title: 'Vague company & chat-only',
+    subtitle: 'Missing company identity, schedule & channel',
+  },
+  {
+    id: 'low-risk',
+    fixtureId: 'safe-01',
+    tier: 'low-risk',
+    tierLabel: 'Low risk',
+    title: 'Verified school referral',
+    subtitle: 'Named company, supervisor & explicit no-fee note',
+  },
+]
+
+interface EditReportLocationState {
+  editReport?: {
+    text: string
+    sourceType: SourceType
+    title?: string
+  }
+}
 
 function readDraftText(): string {
   try {
@@ -58,8 +104,10 @@ const analysisStageCopy: Record<Exclude<AnalysisStage, 'idle'>, { label: string;
 export function AnalyzePage() {
   const { activeReport, setActiveReport, saveReport, savedReports, toggleChecklistItem, user, isSupabaseConfigured } = useAppState()
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const formRef = useRef<HTMLFormElement>(null)
+  const samplePickerRef = useRef<HTMLDivElement>(null)
   const analysisAbortRef = useRef<AbortController | null>(null)
   const [inputMode, setInputMode] = useState<InputMode>('paste')
   const [text, setText] = useState<string>(() => readDraftText())
@@ -71,6 +119,7 @@ export function AnalyzePage() {
   const [analysisStage, setAnalysisStage] = useState<AnalysisStage>('idle')
   const [isSaving, setIsSaving] = useState(false)
   const [isClearDialogOpen, setIsClearDialogOpen] = useState(false)
+  const [isSampleMenuOpen, setIsSampleMenuOpen] = useState(false)
   const isAnalyzing = analysisStage !== 'idle'
   const detectedSocial = inputMode === 'link' ? detectSocialPlatform(linkUrl) : null
 
@@ -101,6 +150,50 @@ export function AnalyzePage() {
   useEffect(() => () => {
     analysisAbortRef.current?.abort()
   }, [])
+
+  useEffect(() => {
+    if (!isSampleMenuOpen) return
+    const handlePointerDown = (event: globalThis.MouseEvent) => {
+      if (samplePickerRef.current && !samplePickerRef.current.contains(event.target as Node)) {
+        setIsSampleMenuOpen(false)
+      }
+    }
+    const handleEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setIsSampleMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleEscape)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [isSampleMenuOpen])
+
+  useEffect(() => {
+    const state = location.state as EditReportLocationState | null
+    if (!state?.editReport?.text) return
+    const editTarget = state.editReport
+    const timer = window.setTimeout(() => {
+      setInputMode('paste')
+      setText(editTarget.text)
+      setPreviousText(null)
+      setSourceType(pasteSourceType(editTarget.sourceType))
+      setError('')
+      setNotice(
+        editTarget.title
+          ? `Loaded "${editTarget.title}" into the editor. Update it or append a recruiter follow-up, then click Analyze post.`
+          : 'Loaded listing text into the editor. Update it or append a recruiter follow-up, then click Analyze post.',
+      )
+      navigate('/analyze', { replace: true, state: null })
+      window.requestAnimationFrame(() => {
+        const textarea = document.getElementById('listing') as HTMLTextAreaElement | null
+        textarea?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        textarea?.focus({ preventScroll: true })
+        textarea?.setSelectionRange(editTarget.text.length, editTarget.text.length)
+      })
+    })
+    return () => window.clearTimeout(timer)
+  }, [location.state, navigate])
 
   useEffect(() => {
     const fixtureId = searchParams.get('fixture')
@@ -214,20 +307,43 @@ export function AnalyzePage() {
     }
   }
 
-  const loadSample = () => {
-    const sample = getFixtureById('suspicious-01')
+  const loadSample = (preset: SamplePreset) => {
+    const sample = getFixtureById(preset.fixtureId)
     if (!sample) return
-    if (text.trim() && text.trim() !== shortSampleListing) {
+    const sampleText = preset.textOverride ?? sample.text
+    const isAlreadySample = samplePresets.some((item) => {
+      const fixture = getFixtureById(item.fixtureId)
+      const presetText = item.textOverride ?? fixture?.text ?? ''
+      return text.trim() === presetText.trim()
+    })
+    if (text.trim() && !isAlreadySample) {
       setPreviousText(text)
-    } else {
+    } else if (!text.trim()) {
       setPreviousText(null)
     }
     setInputMode('paste')
-    setText(shortSampleListing)
+    setText(sampleText)
     setSourceType(pasteSourceType(sample.sourceType))
     setActiveReport(null)
     setError('')
-    setNotice('Loaded a sample listing so you can see how Hunch highlights warning signs.')
+    setIsSampleMenuOpen(false)
+    setNotice(`Loaded a ${preset.tierLabel.toLowerCase()} sample (${preset.title.toLowerCase()}).`)
+  }
+
+  const handleEditActiveReport = () => {
+    if (!activeReport) return
+    setInputMode('paste')
+    setText(activeReport.originalText)
+    setPreviousText(null)
+    setSourceType(pasteSourceType(activeReport.sourceType))
+    setError('')
+    setNotice('Loaded listing text into the editor. Add a recruiter follow-up or update details, then click Analyze post.')
+    window.requestAnimationFrame(() => {
+      const textarea = document.getElementById('listing') as HTMLTextAreaElement | null
+      textarea?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      textarea?.focus({ preventScroll: true })
+      textarea?.setSelectionRange(activeReport.originalText.length, activeReport.originalText.length)
+    })
   }
 
   const restorePreviousText = () => {
@@ -318,7 +434,40 @@ export function AnalyzePage() {
               <label className="field-label" htmlFor="listing">Listing or recruiter message</label>
               <div className="field-inline-actions">
                 <button className="inline-action-btn" type="button" onClick={() => void pasteFromClipboard()} disabled={isAnalyzing}>Paste</button>
-                <button className="inline-action-btn" type="button" onClick={loadSample} disabled={isAnalyzing}><Icon icon="ph:file-text" width={14} height={14} aria-hidden="true" />Try a sample</button>
+                <div className="sample-picker" ref={samplePickerRef}>
+                  <button
+                    className={`inline-action-btn${isSampleMenuOpen ? ' is-open' : ''}`}
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={isSampleMenuOpen}
+                    aria-controls="sample-picker-menu"
+                    onClick={() => setIsSampleMenuOpen((open) => !open)}
+                    disabled={isAnalyzing}
+                  >
+                    <Icon icon="ph:file-text" width={14} height={14} aria-hidden="true" />
+                    <span>Try a sample</span>
+                    <Icon icon={isSampleMenuOpen ? 'ph:caret-up' : 'ph:caret-down'} width={12} height={12} aria-hidden="true" />
+                  </button>
+                  {isSampleMenuOpen && (
+                    <div id="sample-picker-menu" className="sample-menu" role="menu" aria-label="Choose a sample listing">
+                      {samplePresets.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          role="menuitem"
+                          className="sample-menu-item"
+                          onClick={() => loadSample(preset)}
+                        >
+                          <span className="sample-menu-header">
+                            <strong>{preset.title}</strong>
+                            <span className={`risk-pill risk-pill-${preset.tier}`}>{preset.tierLabel}</span>
+                          </span>
+                          <small>{preset.subtitle}</small>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
             <textarea
@@ -407,7 +556,7 @@ export function AnalyzePage() {
         </aside>
       </section>
 
-      {activeReport && <AnalysisReportView key={activeReport.id} id="analysis-result" report={activeReport} onToggleChecklist={(checklistId) => toggleChecklistItem(activeReport.id, checklistId)} onSave={() => void handleSave()} isSaved={isCurrentReportSaved} isSaving={isSaving} />}
+      {activeReport && <AnalysisReportView key={activeReport.id} id="analysis-result" report={activeReport} onToggleChecklist={(checklistId) => toggleChecklistItem(activeReport.id, checklistId)} onEditAndRecheck={handleEditActiveReport} onSave={() => void handleSave()} isSaved={isCurrentReportSaved} isSaving={isSaving} />}
       <ConfirmDialog open={isClearDialogOpen} title="Clear this listing?" description="This will remove the current listing and its unsaved analysis from this session." confirmLabel="Clear listing" danger onCancel={() => setIsClearDialogOpen(false)} onConfirm={() => { setIsClearDialogOpen(false); resetInput() }} />
     </div>
   )
