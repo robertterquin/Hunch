@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type PropsWithChildren } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { getFixtureById } from '../data/analysisFixtures'
 import { isSupabaseConfigured } from '../lib/supabase'
+import { readLocalSavedReports, readStoredActiveReport, writeLocalSavedReports, writeStoredActiveReport } from '../services/localReportStorage'
 import { createMockReport } from '../services/mockAnalysisService'
 import { deleteAllSavedReports, deleteSavedReport, fetchSavedReports, getCurrentUser, saveAnalysisReport, sendPasswordReset, signInWithPassword, signOut as supabaseSignOut, signUpWithPassword, subscribeToAuthChanges, updatePassword as updateSupabasePassword, updateSavedChecklistItem } from '../services/supabaseAnalysisService'
 import type { AnalysisReport } from '../types/analysis'
@@ -19,32 +20,6 @@ function makeSeedReports(): AnalysisReport[] {
   })
 }
 
-function isValidStoredReport(value: unknown): value is AnalysisReport {
-  if (!value || typeof value !== 'object') return false
-  const report = value as Partial<AnalysisReport>
-  return typeof report.id === 'string'
-    && typeof report.riskScore === 'number'
-    && (report.riskLevel === 'low-risk' || report.riskLevel === 'caution' || report.riskLevel === 'high-risk')
-    && typeof report.summary === 'string'
-    && Array.isArray(report.flags)
-    && Array.isArray(report.checklist)
-    && Array.isArray(report.scoreBreakdown)
-    && Array.isArray(report.missingInformation)
-}
-
-function readActiveReport(): AnalysisReport | null {
-  try {
-    const stored = sessionStorage.getItem('hunch.active-report')
-    if (!stored) return null
-    const parsed: unknown = JSON.parse(stored)
-    if (isValidStoredReport(parsed)) return parsed
-    sessionStorage.removeItem('hunch.active-report')
-    return null
-  } catch {
-    return null
-  }
-}
-
 function authErrorMessage(error: unknown, fallback: string) {
   const message = error instanceof Error ? error.message : ''
   if (/invalid login credentials/i.test(message)) return 'Email or password is incorrect.'
@@ -53,56 +28,99 @@ function authErrorMessage(error: unknown, fallback: string) {
   return message || fallback
 }
 
+function applyChecklistValue(report: AnalysisReport, analysisId: string, checklistId: string, nextCompleted: boolean): AnalysisReport {
+  if (report.id !== analysisId) return report
+  return {
+    ...report,
+    checklist: report.checklist.map((item) => item.id === checklistId ? { ...item, completed: nextCompleted } : item),
+  }
+}
+
 export function AppStateProvider({ children }: PropsWithChildren) {
-  const [activeReport, setActiveReportState] = useState<AnalysisReport | null>(readActiveReport)
-  const [savedReports, setSavedReports] = useState<AnalysisReport[]>(() => isSupabaseConfigured ? [] : makeSeedReports())
+  const [activeReport, setActiveReportState] = useState<AnalysisReport | null>(() => readStoredActiveReport())
+  const [savedReports, setSavedReportsState] = useState<AnalysisReport[]>(() => isSupabaseConfigured ? [] : readLocalSavedReports(makeSeedReports))
   const [user, setUser] = useState<User | null>(null)
   const [isAuthLoading, setIsAuthLoading] = useState(isSupabaseConfigured)
 
+  const activeReportRef = useRef<AnalysisReport | null>(activeReport)
+  const savedReportsRef = useRef<AnalysisReport[]>(savedReports)
+  const checklistToggleSeqRef = useRef<Map<string, number>>(new Map())
+
   const setActiveReport = useCallback((report: AnalysisReport | null) => {
+    activeReportRef.current = report
     setActiveReportState(report)
-    try {
-      if (report) sessionStorage.setItem('hunch.active-report', JSON.stringify(report))
-      else sessionStorage.removeItem('hunch.active-report')
-    } catch {
-      // Session storage is optional; the active report still works in memory.
-    }
+    writeStoredActiveReport(report)
+  }, [])
+
+  const updateSavedReports = useCallback((updater: (current: AnalysisReport[]) => AnalysisReport[]) => {
+    const next = updater(savedReportsRef.current)
+    savedReportsRef.current = next
+    setSavedReportsState(next)
+    if (!isSupabaseConfigured) writeLocalSavedReports(next)
   }, [])
 
   useEffect(() => {
     if (!isSupabaseConfigured) return
     let mounted = true
     let requestSeq = 0
+    let loadedUserId: string | null = null
+
     const loadReports = async (userId: string) => {
       const seq = ++requestSeq
+      setIsAuthLoading(true)
       try {
         const reports = await fetchSavedReports(userId)
-        if (mounted && seq === requestSeq) setSavedReports(reports)
+        if (mounted && seq === requestSeq) {
+          loadedUserId = userId
+          savedReportsRef.current = reports
+          setSavedReportsState(reports)
+        }
       } catch {
-        if (mounted && seq === requestSeq) setSavedReports([])
+        if (mounted && seq === requestSeq) {
+          savedReportsRef.current = []
+          setSavedReportsState([])
+        }
+      } finally {
+        if (mounted && seq === requestSeq) setIsAuthLoading(false)
       }
     }
+
     const hydrate = async () => {
       try {
         const currentUser = await getCurrentUser()
         if (!mounted) return
         setUser(currentUser)
-        if (currentUser) await loadReports(currentUser.id)
-        else setSavedReports([])
+        if (currentUser) {
+          await loadReports(currentUser.id)
+          return
+        }
+        loadedUserId = null
+        savedReportsRef.current = []
+        setSavedReportsState([])
       } catch {
-        if (mounted) setSavedReports([])
+        if (mounted) {
+          savedReportsRef.current = []
+          setSavedReportsState([])
+        }
       } finally {
-        if (mounted) setIsAuthLoading(false)
+        if (mounted && !loadedUserId) setIsAuthLoading(false)
       }
     }
+
     void hydrate()
     const unsubscribe = subscribeToAuthChanges((nextUser) => {
       if (!mounted) return
       setUser(nextUser)
-      if (nextUser) void loadReports(nextUser.id)
-      else {
+      if (nextUser) {
+        if (nextUser.id !== loadedUserId) {
+          void loadReports(nextUser.id)
+        }
+      } else {
         requestSeq += 1
-        setSavedReports([])
+        loadedUserId = null
+        savedReportsRef.current = []
+        setSavedReportsState([])
+        setIsAuthLoading(false)
       }
     })
     return () => { mounted = false; unsubscribe() }
@@ -117,13 +135,13 @@ export function AppStateProvider({ children }: PropsWithChildren) {
     setActiveReport,
     saveReport: async (report) => {
       if (!isSupabaseConfigured) {
-        setSavedReports((current) => [report, ...current.filter((item) => item.id !== report.id)])
+        updateSavedReports((current) => [report, ...current.filter((item) => item.id !== report.id)])
         return {}
       }
       if (!user) return { error: 'Sign in to save this report. Your current result will be preserved.' }
       try {
         const persistedReport = await saveAnalysisReport(report, user.id)
-        setSavedReports((current) => [persistedReport, ...current.filter((item) => item.id !== persistedReport.id)])
+        updateSavedReports((current) => [persistedReport, ...current.filter((item) => item.id !== persistedReport.id)])
         setActiveReport(persistedReport)
         return {}
       } catch (error) {
@@ -138,7 +156,7 @@ export function AppStateProvider({ children }: PropsWithChildren) {
           return { error: error instanceof Error ? error.message : 'The report could not be deleted.' }
         }
       }
-      setSavedReports((current) => current.filter((report) => report.id !== analysisId))
+      updateSavedReports((current) => current.filter((report) => report.id !== analysisId))
       return {}
     },
     deleteAllReports: async () => {
@@ -149,38 +167,34 @@ export function AppStateProvider({ children }: PropsWithChildren) {
           return { error: error instanceof Error ? error.message : 'Saved reports could not be deleted.' }
         }
       }
-      setSavedReports([])
+      updateSavedReports(() => [])
       return {}
     },
     toggleChecklistItem: (analysisId, checklistId) => {
-      const applyValue = (report: AnalysisReport, nextCompleted: boolean) => report.id === analysisId
-        ? { ...report, checklist: report.checklist.map((item) => item.id === checklistId ? { ...item, completed: nextCompleted } : item) }
-        : report
-      const sourceReport = savedReports.find((report) => report.id === analysisId)
-        ?? (activeReport?.id === analysisId ? activeReport : undefined)
+      const sourceReport = savedReportsRef.current.find((report) => report.id === analysisId)
+        ?? (activeReportRef.current?.id === analysisId ? activeReportRef.current : undefined)
       const currentItem = sourceReport?.checklist.find((item) => item.id === checklistId)
       if (!currentItem) return
-      const nextCompleted = !currentItem.completed
+
       const previousCompleted = currentItem.completed
+      const nextCompleted = !previousCompleted
+      const isSavedReport = savedReportsRef.current.some((report) => report.id === analysisId)
 
-      setSavedReports((current) => current.map((report) => applyValue(report, nextCompleted)))
-      setActiveReportState((current) => {
-        if (!current) return null
-        const updated = applyValue(current, nextCompleted)
-        try { sessionStorage.setItem('hunch.active-report', JSON.stringify(updated)) } catch { /* optional */ }
-        return updated
-      })
+      updateSavedReports((current) => current.map((report) => applyChecklistValue(report, analysisId, checklistId, nextCompleted)))
+      if (activeReportRef.current) {
+        const updatedActive = applyChecklistValue(activeReportRef.current, analysisId, checklistId, nextCompleted)
+        setActiveReport(updatedActive)
+      }
 
-      const isSavedReport = savedReports.some((report) => report.id === analysisId)
       if (isSupabaseConfigured && user && isSavedReport) {
+        const toggleSeq = (checklistToggleSeqRef.current.get(checklistId) ?? 0) + 1
+        checklistToggleSeqRef.current.set(checklistId, toggleSeq)
         void updateSavedChecklistItem(checklistId, nextCompleted).catch(() => {
-          setSavedReports((current) => current.map((report) => applyValue(report, previousCompleted)))
-          setActiveReportState((current) => {
-            if (!current) return null
-            const reverted = applyValue(current, previousCompleted)
-            try { sessionStorage.setItem('hunch.active-report', JSON.stringify(reverted)) } catch { /* optional */ }
-            return reverted
-          })
+          if (checklistToggleSeqRef.current.get(checklistId) !== toggleSeq) return
+          updateSavedReports((current) => current.map((report) => applyChecklistValue(report, analysisId, checklistId, previousCompleted)))
+          if (activeReportRef.current) {
+            setActiveReport(applyChecklistValue(activeReportRef.current, analysisId, checklistId, previousCompleted))
+          }
         })
       }
     },
@@ -221,13 +235,14 @@ export function AppStateProvider({ children }: PropsWithChildren) {
       try {
         await supabaseSignOut()
         setUser(null)
-        setSavedReports([])
+        savedReportsRef.current = []
+        setSavedReportsState([])
         return {}
       } catch (error) {
         return { error: error instanceof Error ? error.message : 'Could not sign out.' }
       }
     },
-  }), [activeReport, isAuthLoading, savedReports, setActiveReport, user])
+  }), [activeReport, isAuthLoading, savedReports, setActiveReport, updateSavedReports, user])
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>
 }

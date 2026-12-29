@@ -250,6 +250,12 @@ export async function deleteAllSavedReports(userId: string) {
 
 export async function updateSavedChecklistItem(checklistId: string, completed: boolean) {
   const client = requireClient()
-  const { error } = await client.from('checklist_items').update({ completed }).eq('id', checklistId)
+  const { data, error } = await client
+    .from('checklist_items')
+    .update({ completed })
+    .eq('id', checklistId)
+    .select('id')
+    .maybeSingle()
   if (error) throw error
+  if (!data) throw new Error('Checklist item could not be updated.')
 }

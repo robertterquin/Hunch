@@ -4,6 +4,7 @@ import { generalChecklistStorageKey, safeHttpUrl } from '../data/supportContent'
 import { readGeneralChecklist, toggleChecklistEntry } from '../hooks/useGeneralChecklist'
 import { filterAndSortSavedReports, pruneSelectedIds } from '../hooks/useSavedReportFilters'
 import { createMockReport } from '../services/mockAnalysisService'
+import { LOCAL_SAVED_REPORTS_STORAGE_KEY, readLocalSavedReports, writeLocalSavedReports } from '../services/localReportStorage'
 import type { AnalysisReport } from '../types/analysis'
 
 function makeSampleReports(): AnalysisReport[] {
@@ -96,5 +97,22 @@ describe('general checklist storage helpers', () => {
     expect(safeHttpUrl('javascript:alert(1)')).toBeUndefined()
     expect(safeHttpUrl('data:text/html,<script>alert(1)</script>')).toBeUndefined()
     expect(safeHttpUrl('not a url')).toBeUndefined()
+  })
+
+  it('persists local-mode saved reports and respects an intentionally empty saved list', () => {
+    const store = new Map<string, string>()
+    const mockStorage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value) },
+    }
+    const seeds = makeSampleReports().slice(0, 2)
+    expect(readLocalSavedReports(() => seeds, mockStorage).map((r) => r.id)).toEqual(['rep-safe', 'rep-high'])
+    expect(store.has(LOCAL_SAVED_REPORTS_STORAGE_KEY)).toBe(true)
+
+    writeLocalSavedReports([], mockStorage)
+    expect(readLocalSavedReports(() => seeds, mockStorage)).toEqual([])
+
+    store.set(LOCAL_SAVED_REPORTS_STORAGE_KEY, JSON.stringify([{ bad: true }, seeds[0]]))
+    expect(readLocalSavedReports(() => seeds, mockStorage).map((r) => r.id)).toEqual(['rep-safe'])
   })
 })

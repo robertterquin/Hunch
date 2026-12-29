@@ -42,20 +42,39 @@ function capitalize(value: string) {
   return value.charAt(0).toUpperCase() + value.slice(1)
 }
 
+function generateReportId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `analysis-${crypto.randomUUID()}`
+  }
+  return `analysis-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
 function makeChecklist(result: RuleEngineResult, fixture?: AnalysisFixture): ChecklistItem[] {
-  const themes = result.findings.length > 0
-    ? result.findings.map((finding) => finding.nextAction)
-    : fixture?.expected.checklistThemes ?? ['verify the company independently before applying']
-  return [...new Set(themes)].map((theme, index) => {
-    const finding = result.findings[index]
-    return {
-      id: `${finding?.ruleId ?? 'general-verification'}-check-${index + 1}`,
-      label: capitalize(theme),
-      reason: finding?.explanation ?? 'A practical verification step before applying.',
-      completed: false,
-      relatedCategory: finding?.category,
+  if (result.findings.length > 0) {
+    const seen = new Set<string>()
+    const items: ChecklistItem[] = []
+    for (const finding of result.findings) {
+      const key = finding.nextAction.trim().toLowerCase()
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      items.push({
+        id: `${finding.ruleId}-check-${items.length + 1}`,
+        label: capitalize(finding.nextAction),
+        reason: finding.explanation,
+        completed: false,
+        relatedCategory: finding.category,
+      })
     }
-  })
+    return items
+  }
+  const themes = fixture?.expected.checklistThemes ?? ['verify the company independently before applying']
+  return [...new Set(themes)].map((theme, index) => ({
+    id: `general-verification-check-${index + 1}`,
+    label: capitalize(theme),
+    reason: 'A practical verification step before applying.',
+    completed: false,
+    relatedCategory: undefined,
+  }))
 }
 
 function resultStateFor(result: RuleEngineResult) {
@@ -80,7 +99,7 @@ function uncertaintyFor(result: RuleEngineResult) {
 
 function makeReport(result: RuleEngineResult, options: { fixture?: AnalysisFixture; id?: string; sourceType: SourceType; text: string; createdAt?: string; sourceUrl?: string; listingTitle?: string }): AnalysisReport {
   return {
-    id: options.id ?? `analysis-${Date.now()}`,
+    id: options.id ?? generateReportId(),
     fixtureId: options.fixture?.id ?? 'custom-listing',
     listingTitle: options.listingTitle ?? options.fixture?.title ?? deriveListingTitle(options.text),
     sourceUrl: options.sourceUrl,

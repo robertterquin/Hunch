@@ -12,6 +12,7 @@ const mockState = vi.hoisted(() => ({
   singleRow: null as unknown,
   listSelectCalled: false,
   updatedChecklist: null as { id: string; completed: boolean } | null,
+  checklistUpdateReturnsRow: true,
 }))
 
 vi.mock('../lib/supabase', () => ({
@@ -56,10 +57,14 @@ vi.mock('../lib/supabase', () => ({
         return {
           insert: async () => ({ error: mockState.insertChecklistError }),
           update: (values: { completed: boolean }) => ({
-            eq: async (_col: string, id: string) => {
-              mockState.updatedChecklist = { id, completed: values.completed }
-              return { error: null }
-            },
+            eq: (_col: string, id: string) => ({
+              select: () => ({
+                maybeSingle: async () => {
+                  mockState.updatedChecklist = { id, completed: values.completed }
+                  return { data: mockState.checklistUpdateReturnsRow ? { id } : null, error: null }
+                },
+              }),
+            }),
           }),
         }
       }
@@ -80,6 +85,7 @@ afterEach(() => {
   mockState.singleRow = null
   mockState.listSelectCalled = false
   mockState.updatedChecklist = null
+  mockState.checklistUpdateReturnsRow = true
   vi.unstubAllGlobals()
 })
 
@@ -174,5 +180,8 @@ describe('supabase analysis persistence mapping and safeguards', () => {
 
     await updateSavedChecklistItem('check-9', true)
     expect(mockState.updatedChecklist).toEqual({ id: 'check-9', completed: true })
+
+    mockState.checklistUpdateReturnsRow = false
+    await expect(updateSavedChecklistItem('missing-check', true)).rejects.toThrow(/could not be updated/)
   })
 })
