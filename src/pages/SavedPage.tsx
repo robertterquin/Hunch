@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { ReportListCard } from '../components/support/ReportListCard'
 import { SupportPage } from '../components/support/SupportPage'
 import { sourceLabels } from '../data/supportContent'
-import { useSavedReportFilters } from '../hooks/useSavedReportFilters'
+import { MAX_COMPARE_REPORTS, useSavedReportFilters } from '../hooks/useSavedReportFilters'
 import { useAppState } from '../app/stateContext'
 import type { SourceType } from '../types/analysis'
 
@@ -28,7 +28,7 @@ const sortFilterLabels: Record<string, string> = {
 
 export function SavedPage() {
   const { savedReports, user, isSupabaseConfigured, isAuthLoading } = useAppState()
-  const { query, setQuery, risk, setRisk, source, setSource, dateRange, setDateRange, sort, setSort, selectedIds, visibleReports, availableSources, toggleSelected, hasFilters, clearFilters } = useSavedReportFilters(savedReports)
+  const { query, setQuery, risk, setRisk, source, setSource, dateRange, setDateRange, sort, setSort, selectedIds, atCompareLimit, visibleReports, availableSources, toggleSelected, hasFilters, clearFilters } = useSavedReportFilters(savedReports)
   const [showFilters, setShowFilters] = useState(false)
 
   const activeFilterCount = Number(risk !== 'all') + Number(source !== 'all') + Number(dateRange !== 'all') + Number(sort !== 'newest')
@@ -168,14 +168,18 @@ export function SavedPage() {
 
           {visibleReports.length > 0 ? (
             <div className="saved-report-list">
-              {visibleReports.map((report) => (
-                <ReportListCard
-                  key={report.id}
-                  report={report}
-                  selected={selectedIds.includes(report.id)}
-                  onSelect={() => toggleSelected(report.id)}
-                />
-              ))}
+              {visibleReports.map((report) => {
+                const isSelected = selectedIds.includes(report.id)
+                return (
+                  <ReportListCard
+                    key={report.id}
+                    report={report}
+                    selected={isSelected}
+                    selectionDisabled={!isSelected && atCompareLimit}
+                    onSelect={() => toggleSelected(report.id)}
+                  />
+                )
+              })}
             </div>
           ) : (
             <div className="empty-inline">
@@ -188,10 +192,10 @@ export function SavedPage() {
 
         <aside className="panel compare-rail">
           <h2>Compare reports</h2>
-          <p className="muted-copy">Select two or more saved checks using the left checkboxes to review scores, signals, and missing details side by side.</p>
+          <p className="muted-copy">Select 2 to {MAX_COMPARE_REPORTS} saved checks using the left checkboxes to review scores, signals, and missing details side by side.</p>
           <div className="selection-count">
             <span className="tabular-nums">{selectedIds.length}</span>
-            <span>{selectedIds.length === 1 ? 'selected — pick 1 more' : 'selected'}</span>
+            <span>{selectedIds.length === 1 ? 'selected — pick 1 more' : atCompareLimit ? `of ${MAX_COMPARE_REPORTS} selected (max)` : `of ${MAX_COMPARE_REPORTS} selected`}</span>
           </div>
           <Link
             className={`button button-primary${selectedIds.length < 2 ? ' is-disabled' : ''}`}
@@ -210,8 +214,8 @@ export function SavedPage() {
       {selectedIds.length > 0 && (
         <div className="mobile-compare-bar" role="region" aria-label="Comparison selection">
           <span className="tabular-nums">
-            <strong>{selectedIds.length} selected</strong>
-            {selectedIds.length < 2 ? ' · pick 1 more to compare' : ' · ready to compare'}
+            <strong>{selectedIds.length}/{MAX_COMPARE_REPORTS} selected</strong>
+            {selectedIds.length < 2 ? ' · pick 1 more to compare' : atCompareLimit ? ' · max reached' : ' · ready to compare'}
           </span>
           <Link
             className={`button button-primary button-compact${selectedIds.length < 2 ? ' is-disabled' : ''}`}

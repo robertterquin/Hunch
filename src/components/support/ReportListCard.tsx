@@ -6,10 +6,11 @@ import type { AnalysisReport } from '../../types/analysis'
 interface ReportListCardProps {
   report: AnalysisReport
   selected: boolean
+  selectionDisabled?: boolean
   onSelect: () => void
 }
 
-export function ReportListCard({ report, selected, onSelect }: ReportListCardProps) {
+export function ReportListCard({ report, selected, selectionDisabled = false, onSelect }: ReportListCardProps) {
   const title = reportTitle(report)
   return (
     <article className={`saved-report-row${selected ? ' is-selected' : ''}`}>
@@ -17,8 +18,10 @@ export function ReportListCard({ report, selected, onSelect }: ReportListCardPro
         className={`select-report${selected ? ' is-selected' : ''}`}
         type="button"
         aria-pressed={selected}
+        disabled={selectionDisabled}
         onClick={onSelect}
-        aria-label={`${selected ? 'Deselect' : 'Select'} ${title} for comparison`}
+        aria-label={selectionDisabled ? `Compare limit reached; deselect another report before selecting ${title}` : `${selected ? 'Deselect' : 'Select'} ${title} for comparison`}
+        title={selectionDisabled ? 'You can compare up to 4 reports at a time' : undefined}
       >
         <span className={`check-box${selected ? ' is-complete' : ''}`} aria-hidden="true">
           <Icon icon="ph:check-bold" width={13} height={13} />

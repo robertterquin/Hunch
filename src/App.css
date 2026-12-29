@@ -277,7 +277,8 @@ p.muted-copy { margin: 0; }
 .saved-report-row:hover { background: rgba(26, 34, 50, 0.55); }
 .saved-report-row.is-selected { background: rgba(20, 43, 80, 0.45); }
 .select-report { display: grid; width: 44px; height: 44px; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
-.select-report:hover .check-box { border-color: var(--color-action); }
+.select-report:hover:not(:disabled) .check-box { border-color: var(--color-action); }
+.select-report:disabled { opacity: 0.4; cursor: not-allowed; }
 .saved-report-main { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 4px 8px 4px 0; color: inherit; text-decoration: none; }
 .saved-report-content { flex: 1; min-width: 0; }
 .saved-report-arrow { display: grid; flex: 0 0 auto; color: var(--color-text-muted); transition: color var(--motion-fast) ease, transform var(--motion-fast) ease; }

@@ -3,10 +3,9 @@ import { Icon } from '@iconify/react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { SupportPage } from '../components/support/SupportPage'
 import { completedChecklistCount, reportTitle, riskLabel, safeHttpUrl, sourceLabel } from '../data/supportContent'
+import { MAX_COMPARE_REPORTS } from '../hooks/useSavedReportFilters'
 import { useAppState } from '../app/stateContext'
 import type { AnalysisReport } from '../types/analysis'
-
-const MAX_COMPARE_REPORTS = 4
 
 function contextNotesFor(report: AnalysisReport) {
   const flagRuleIds = new Set(report.flags.map((flag) => flag.ruleId))

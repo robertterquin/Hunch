@@ -27,9 +27,17 @@ export function filterAndSortSavedReports(savedReports: AnalysisReport[], option
   })
 }
 
+export const MAX_COMPARE_REPORTS = 4
+
 export function pruneSelectedIds(selectedIds: string[], savedReports: AnalysisReport[]) {
   const validIds = new Set(savedReports.map((report) => report.id))
-  return selectedIds.filter((id) => validIds.has(id))
+  return selectedIds.filter((id) => validIds.has(id)).slice(0, MAX_COMPARE_REPORTS)
+}
+
+export function toggleCompareSelection(selectedIds: string[], id: string, limit = MAX_COMPARE_REPORTS) {
+  if (selectedIds.includes(id)) return selectedIds.filter((item) => item !== id)
+  if (selectedIds.length >= limit) return selectedIds
+  return [...selectedIds, id]
 }
 
 export function useSavedReportFilters(savedReports: AnalysisReport[]) {
@@ -41,14 +49,15 @@ export function useSavedReportFilters(savedReports: AnalysisReport[]) {
   const [sort, setSort] = useState('newest')
   const [rawSelectedIds, setSelectedIds] = useState<string[]>([])
   const selectedIds = useMemo(() => pruneSelectedIds(rawSelectedIds, savedReports), [rawSelectedIds, savedReports])
+  const atCompareLimit = selectedIds.length >= MAX_COMPARE_REPORTS
   const availableSources = useMemo(() => [...new Set(savedReports.map((report) => report.sourceType))].sort((left, right) => sourceLabels[left].localeCompare(sourceLabels[right])), [savedReports])
   const visibleReports = useMemo(
     () => filterAndSortSavedReports(savedReports, { query, risk, source, dateRange, sort, now: filterTimestamp }),
     [dateRange, filterTimestamp, query, risk, savedReports, sort, source],
   )
-  const toggleSelected = (id: string) => setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
+  const toggleSelected = (id: string) => setSelectedIds((current) => toggleCompareSelection(pruneSelectedIds(current, savedReports), id))
   const hasFilters = Boolean(query || risk !== 'all' || source !== 'all' || dateRange !== 'all' || sort !== 'newest')
   const clearFilters = () => { setQuery(''); setRisk('all'); setSource('all'); setDateRange('all'); setSort('newest') }
 
-  return { query, setQuery, risk, setRisk, source, setSource, dateRange, setDateRange, sort, setSort, selectedIds, visibleReports, availableSources, toggleSelected, hasFilters, clearFilters }
+  return { query, setQuery, risk, setRisk, source, setSource, dateRange, setDateRange, sort, setSort, selectedIds, atCompareLimit, visibleReports, availableSources, toggleSelected, hasFilters, clearFilters }
 }

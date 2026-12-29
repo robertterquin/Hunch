@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '@iconify/react'
 import { Link } from 'react-router-dom'
 import { AnnotatedListing } from './AnnotatedListing'
@@ -33,12 +33,35 @@ interface AnalysisReportViewProps {
   isSaving?: boolean
 }
 
+function fallbackCopyText(text: string): boolean {
+  if (typeof document === 'undefined') return false
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.setAttribute('readonly', '')
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  document.body.appendChild(textarea)
+  textarea.select()
+  try {
+    return document.execCommand('copy')
+  } catch {
+    return false
+  } finally {
+    document.body.removeChild(textarea)
+  }
+}
+
 export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSaved = false, isSaving = false }: AnalysisReportViewProps) {
   const [expandedFlagId, setExpandedFlagId] = useState<string | null>(null)
-  const [copiedSummary, setCopiedSummary] = useState(false)
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle')
+  const copyTimerRef = useRef<number | null>(null)
   const completedCount = report.checklist.filter((item) => item.completed).length
   const sourceHref = safeHttpUrl(report.sourceUrl)
   const topGuidance = useMemo(() => synthesizeTopGuidance(report), [report])
+
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+  }, [])
 
   const sortedFlags = useMemo(
     () => [...report.flags].sort((left, right) => {
@@ -57,15 +80,20 @@ export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSa
 
   const handleCopySummary = async () => {
     const summary = buildCoordinatorSummary(report)
+    let ok: boolean
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(summary)
-        setCopiedSummary(true)
-        window.setTimeout(() => setCopiedSummary(false), 2400)
+        ok = true
+      } else {
+        ok = fallbackCopyText(summary)
       }
     } catch {
-      // Ignore clipboard write refusal cleanly.
+      ok = fallbackCopyText(summary)
     }
+    setCopyStatus(ok ? 'copied' : 'error')
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+    copyTimerRef.current = window.setTimeout(() => setCopyStatus('idle'), 2400)
   }
 
   const guidanceIcon = report.riskLevel === 'low-risk' ? 'ph:shield-check' : 'ph:warning-circle'
@@ -101,9 +129,9 @@ export function AnalysisReportView({ report, id, onToggleChecklist, onSave, isSa
             <small>risk estimate</small>
           </div>
           <div className="report-header-actions">
-            <button className="button button-secondary button-compact" type="button" onClick={() => void handleCopySummary()}>
-              <Icon icon={copiedSummary ? 'ph:check-bold' : 'ph:file-text'} width={15} height={15} aria-hidden="true" />
-              {copiedSummary ? 'Copied brief' : 'Copy brief'}
+            <button className="button button-secondary button-compact" type="button" onClick={() => void handleCopySummary()} aria-live="polite">
+              <Icon icon={copyStatus === 'copied' ? 'ph:check-bold' : copyStatus === 'error' ? 'ph:warning-circle' : 'ph:file-text'} width={15} height={15} aria-hidden="true" />
+              {copyStatus === 'copied' ? 'Copied brief' : copyStatus === 'error' ? 'Copy unavailable' : 'Copy brief'}
             </button>
             {onSave && (
               <button className="button button-primary button-compact" type="button" onClick={onSave} disabled={isSaved || isSaving}>

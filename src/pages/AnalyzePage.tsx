@@ -5,7 +5,7 @@ import { AnalysisReportView } from '../components/AnalysisReportView'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useAppState } from '../app/stateContext'
 import { getFixtureById } from '../data/analysisFixtures'
-import { analyzePublicLink, detectSocialPlatform } from '../services/linkAnalysisService'
+import { analyzePublicLink, detectSocialPlatform, normalizePublicLinkInput } from '../services/linkAnalysisService'
 import { analyzeListingWithExplanation } from '../services/openaiAnalysisService'
 import type { AnalysisReport, SourceType } from '../types/analysis'
 
@@ -29,6 +29,25 @@ type InputMode = 'paste' | 'link'
 type AnalysisStage = 'idle' | 'reading-link' | 'scanning' | 'explaining'
 
 const shortSampleListing = 'URGENT: OJT students needed for easy online office work. Earn PHP 25,000/month. Pay a PHP 1,000 training fee today. Send your government ID to our recruiter on WhatsApp. Company details will be shared after payment.'
+const DRAFT_STORAGE_KEY = 'hunch.analyze-draft'
+const MAX_AI_LISTING_LENGTH = 12_000
+
+function readDraftText(): string {
+  try {
+    return sessionStorage.getItem(DRAFT_STORAGE_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function writeDraftText(value: string) {
+  try {
+    if (value) sessionStorage.setItem(DRAFT_STORAGE_KEY, value)
+    else sessionStorage.removeItem(DRAFT_STORAGE_KEY)
+  } catch {
+    // Session storage is optional.
+  }
+}
 
 const analysisStageCopy: Record<Exclude<AnalysisStage, 'idle'>, { label: string; detail: string }> = {
   'reading-link': { label: 'Reading the public listing', detail: 'Preparing the details Hunch can check safely.' },
@@ -41,8 +60,9 @@ export function AnalyzePage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const formRef = useRef<HTMLFormElement>(null)
+  const analysisAbortRef = useRef<AbortController | null>(null)
   const [inputMode, setInputMode] = useState<InputMode>('paste')
-  const [text, setText] = useState('')
+  const [text, setText] = useState<string>(() => readDraftText())
   const [previousText, setPreviousText] = useState<string | null>(null)
   const [linkUrl, setLinkUrl] = useState('')
   const [sourceType, setSourceType] = useState<SourceType>('facebook')
@@ -73,6 +93,14 @@ export function AnalyzePage() {
       document.getElementById('listing')?.focus()
     })
   }
+
+  useEffect(() => {
+    writeDraftText(text)
+  }, [text])
+
+  useEffect(() => () => {
+    analysisAbortRef.current?.abort()
+  }, [])
 
   useEffect(() => {
     const fixtureId = searchParams.get('fixture')
@@ -122,23 +150,39 @@ export function AnalyzePage() {
         setError(`${social.name} posts require a login and cannot be read via link. Switch to "Paste text" to analyze this post.`)
         return
       }
+      try {
+        normalizePublicLinkInput(linkUrl)
+      } catch (urlError) {
+        setError(urlError instanceof Error ? urlError.message : 'Enter one valid public HTTP or HTTPS URL.')
+        return
+      }
     }
+
+    analysisAbortRef.current?.abort()
+    const controller = new AbortController()
+    analysisAbortRef.current = controller
 
     setActiveReport(null)
     setAnalysisStage(inputMode === 'paste' ? 'scanning' : 'reading-link')
     try {
       if (inputMode === 'paste') {
         await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+        if (controller.signal.aborted) return
         setAnalysisStage('explaining')
       }
       const nextReport = inputMode === 'paste'
-        ? await analyzeListingWithExplanation({ text, sourceType })
-        : await analyzePublicLink(linkUrl)
+        ? await analyzeListingWithExplanation({ text, sourceType }, { signal: controller.signal })
+        : await analyzePublicLink(linkUrl, { signal: controller.signal })
+      if (controller.signal.aborted) return
       showReport(nextReport)
     } catch (analysisError) {
+      if (controller.signal.aborted) return
       setError(analysisError instanceof Error ? analysisError.message : 'We could not complete this check.')
     } finally {
-      setAnalysisStage('idle')
+      if (analysisAbortRef.current === controller) {
+        analysisAbortRef.current = null
+        setAnalysisStage('idle')
+      }
     }
   }
 
@@ -292,6 +336,7 @@ export function AnalyzePage() {
               <span id="listing-count" className="tabular-nums">{characterCount} characters</span>
             </div>
             {text.length > 0 && text.trim().length < 40 && <p className="field-warning"><Icon icon="ph:warning-circle" width={15} height={15} aria-hidden="true" />Paste {40 - text.trim().length} more characters to continue.</p>}
+            {text.trim().length > MAX_AI_LISTING_LENGTH && <p className="field-warning"><Icon icon="ph:warning-circle" width={15} height={15} aria-hidden="true" />Long listing (over 12,000 characters): built-in rules will check the full text without AI wording support.</p>}
             <div className="source-field-row">
               <label className="field-label" htmlFor="source">Where did you find it? <span className="field-optional">(optional)</span></label>
               <select id="source" value={sourceType} onChange={(event) => setSourceType(event.target.value as SourceType)} disabled={isAnalyzing}>
@@ -300,7 +345,7 @@ export function AnalyzePage() {
             </div>
           </> : <>
             <label className="field-label" htmlFor="public-link">Public listing URL</label>
-            <input id="public-link" type="url" value={linkUrl} onChange={(event) => { setLinkUrl(event.target.value); if (error) setError('') }} placeholder="https://example.com/internship" autoComplete="url" inputMode="url" aria-describedby="public-link-help" aria-invalid={Boolean(error && inputMode === 'link')} disabled={isAnalyzing} />
+            <input id="public-link" type="text" value={linkUrl} onChange={(event) => { setLinkUrl(event.target.value); if (error) setError('') }} placeholder="https://example.com/internship" autoComplete="url" inputMode="url" aria-describedby="public-link-help" aria-invalid={Boolean(error && inputMode === 'link')} disabled={isAnalyzing} />
             <p className="field-help" id="public-link-help">Works with public web pages. Posts behind a login (like Facebook or LinkedIn) should be copied and checked in Paste text mode.</p>
             {detectedSocial && (
               <div className="social-link-banner" role="status">

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { getFixtureById } from '../data/analysisFixtures'
 import { generalChecklistStorageKey, safeHttpUrl } from '../data/supportContent'
 import { readGeneralChecklist, toggleChecklistEntry } from '../hooks/useGeneralChecklist'
-import { filterAndSortSavedReports, pruneSelectedIds } from '../hooks/useSavedReportFilters'
+import { filterAndSortSavedReports, MAX_COMPARE_REPORTS, pruneSelectedIds, toggleCompareSelection } from '../hooks/useSavedReportFilters'
 import { createMockReport } from '../services/mockAnalysisService'
 import { LOCAL_SAVED_REPORTS_STORAGE_KEY, readLocalSavedReports, writeLocalSavedReports } from '../services/localReportStorage'
 import type { AnalysisReport } from '../types/analysis'
@@ -66,8 +66,16 @@ describe('saved report filtering and sorting', () => {
       .toBe('rep-safe')
   })
 
-  it('prunes deleted or stale report IDs from selection', () => {
+  it('prunes deleted or stale report IDs and enforces the 4-report compare cap', () => {
     expect(pruneSelectedIds(['rep-safe', 'deleted-id', 'rep-high'], reports)).toEqual(['rep-safe', 'rep-high'])
+
+    let selected: string[] = []
+    for (const id of ['a', 'b', 'c', 'd', 'e']) {
+      selected = toggleCompareSelection(selected, id)
+    }
+    expect(selected).toHaveLength(MAX_COMPARE_REPORTS)
+    expect(selected).toEqual(['a', 'b', 'c', 'd'])
+    expect(toggleCompareSelection(selected, 'b')).toEqual(['a', 'c', 'd'])
   })
 })
 
