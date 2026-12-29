@@ -258,7 +258,7 @@ async function run() {
     assert(Boolean(focusedCancel), 'destructive ConfirmDialog must focus Cancel by default')
     await evalJs(`document.activeElement?.click()`)
 
-    // Public link mode: allow netflix.com, flag x.com
+    // Public link mode: allow schemeless netflix.com, flag schemeless x.com
     await evalJs(`Array.from(document.querySelectorAll('.input-mode-toggle button')).find((b) => b.textContent?.includes('Public link'))?.click()`)
     await waitFor(`Boolean(document.getElementById('public-link'))`, 'public link input visible')
     assert(await evalJs(`document.querySelector('.input-mode-toggle button.is-active')?.getAttribute('aria-pressed') === 'true'`), 'input mode toggle should set aria-pressed')
@@ -266,22 +266,26 @@ async function run() {
     await evalJs(`(() => {
       const input = document.getElementById('public-link');
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-      setter.call(input, 'https://jobs.netflix.com/ojt');
+      setter.call(input, 'jobs.netflix.com/ojt');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`)
-    assert(await evalJs(`!document.querySelector('.social-link-banner') && !document.querySelector('button[type="submit"]').disabled`), 'netflix.com must not be blocked as X / Twitter')
+    assert(await evalJs(`!document.querySelector('.social-link-banner') && !document.querySelector('button[type="submit"]').disabled`), 'schemeless jobs.netflix.com must not be blocked as X / Twitter')
 
     await evalJs(`(() => {
       const input = document.getElementById('public-link');
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-      setter.call(input, 'https://x.com/recruiter/status/123');
+      setter.call(input, 'x.com/recruiter/status/123');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`)
     await waitFor(`document.querySelector('.social-link-banner')?.textContent?.includes('X / Twitter')`, 'X / Twitter banner shown')
 
-    // 2. Saved filters drawer + 44px touch targets -> Detail -> Compare (?ids=single + context notes) -> Delete redirects cleanly to /saved
+    // Verify Analyze draft text survives reload via sessionStorage
+    assert(await evalJs(`Boolean(sessionStorage.getItem('hunch.analyze-draft')?.includes('URGENT'))`), 'Analyze draft text should persist in sessionStorage')
+
+    // 2. Saved localStorage persistence, filters drawer, 4-report compare cap, Detail -> Compare -> Delete persists across reload
     await goto('/saved')
     assert(await evalJs('document.title') === 'Saved — Hunch', 'Saved page title')
+    assert(await evalJs(`document.querySelectorAll('.saved-report-row').length === 3`), 'Saved report from /analyze must persist in localStorage across navigation (expected 3 rows)')
     const compareDisabledAttrs = await evalJs(`(() => {
       const link = document.querySelector('.compare-rail a.button-primary');
       return { ariaDisabled: link?.getAttribute('aria-disabled'), tabIndex: link?.getAttribute('tabindex') };
@@ -345,6 +349,33 @@ async function run() {
     await waitFor(`Boolean(document.querySelector('[role="dialog"]'))`, 'delete confirm dialog')
     await evalJs(`document.querySelector('[role="dialog"] .button-danger')?.click()`)
     await waitFor(`window.location.pathname === '/saved'`, 'deleting a saved report redirects back to /saved')
+    await goto('/saved')
+    assert(await evalJs(`document.querySelectorAll('.saved-report-row').length === 2 && !document.body.textContent?.includes('Brightline Digital Services')`), 'deleted saved report must remain deleted after reload')
+
+    // Verify 4-report compare cap disables selecting a 5th report on /saved
+    await evalJs(`(() => {
+      const existing = JSON.parse(localStorage.getItem('hunch.local-saved-reports') || '[]');
+      const base = existing[0];
+      const extras = [1, 2, 3].map((n) => ({ ...base, id: 'cap-test-' + n, listingTitle: 'Extra Saved Listing ' + n }));
+      localStorage.setItem('hunch.local-saved-reports', JSON.stringify([...existing, ...extras]));
+    })()`)
+    await goto('/saved')
+    const capState = await evalJs(`(() => {
+      const buttons = Array.from(document.querySelectorAll('.select-report'));
+      buttons.slice(0, 4).forEach((btn) => btn.click());
+      return buttons.length;
+    })()`)
+    assert(capState >= 5, `expected at least 5 saved rows for compare-cap check, got ${capState}`)
+    const fifthDisabled = await waitFor(`(() => {
+      const buttons = Array.from(document.querySelectorAll('.select-report'));
+      return buttons[4]?.disabled === true && document.querySelector('.selection-count')?.textContent?.includes('of 4 selected (max)');
+    })()`, '5th compare checkbox disabled at 4-report limit')
+    assert(Boolean(fifthDisabled), 'Saved page must enforce the 4-report compare cap')
+    // Remove temporary compare-cap fixtures so Settings / mobile tests see normal saved state
+    await evalJs(`(() => {
+      const existing = JSON.parse(localStorage.getItem('hunch.local-saved-reports') || '[]');
+      localStorage.setItem('hunch.local-saved-reports', JSON.stringify(existing.filter((r) => !String(r.id).startsWith('cap-test-'))));
+    })()`)
 
     // 3. Guide severity groups & wording examples + Checklist full-row localStorage persistence + Settings local mode + 404 route
     await goto('/guide')
