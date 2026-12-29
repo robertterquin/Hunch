@@ -1,4 +1,6 @@
-import type { AnalysisReport, RedFlag } from '../types/analysis'
+import type { AnalysisReport, RedFlag, RiskCategory } from '../types/analysis'
+
+export type VerificationAudience = 'recruiter' | 'coordinator'
 
 export interface AnnotatedSegment {
   text: string
@@ -153,5 +155,73 @@ export function buildCoordinatorSummary(report: AnalysisReport): string {
     }
   }
   lines.push('', 'Note: Hunch screens visible warning signals and is not proof that a listing is legitimate or fraudulent.')
+  return lines.join('\n')
+}
+
+const recruiterQuestionByCategory: Record<RiskCategory, string> = {
+  'payment-request': 'Our school does not allow upfront training or registration fees for OJT. Could you confirm that no payment or deposit is required before starting?',
+  'sensitive-information': 'Can we defer government IDs, bank details, or personal documents until after formal acceptance and school endorsement signing?',
+  'vague-company': 'Could you share the full registered company name, office address, and official website?',
+  'suspicious-email': 'Could you share an official company email address or HR contact I can include in my school endorsement?',
+  'vague-role': 'Could you share the written job description, OJT schedule/hours, and my assigned supervisor?',
+  'chat-only-hiring': 'Is there an official application portal, company email, or school placement channel where I can submit my resume?',
+  'unrealistic-compensation': 'Could you clarify the allowance or compensation terms in writing?',
+  'urgency-pressure': 'Could you share the standard interview process and application deadline so I can coordinate with our OJT office?',
+}
+
+export function buildVerificationMessage(report: AnalysisReport, audience: VerificationAudience): string {
+  const title = report.listingTitle?.trim()
+  const titleReference = title && title !== 'Submitted listing' ? ` ("${title}")` : ''
+  const prioritizedFlags = [...report.flags].sort((left, right) => {
+    if (left.severity !== right.severity) return left.severity === 'high' ? -1 : 1
+    return right.scoreImpact - left.scoreImpact
+  })
+
+  if (audience === 'coordinator') {
+    const level = report.riskLevel === 'high-risk' ? 'High risk' : report.riskLevel === 'caution' ? 'Caution' : 'Low risk'
+    const lines: string[] = [
+      `Hello Ma'am/Sir, could you help me verify an OJT/internship listing${titleReference} before I apply?`,
+    ]
+    if (report.sourceUrl) {
+      lines.push('', `Listing link: ${report.sourceUrl}`)
+    }
+    lines.push('', `Hunch risk estimate: ${level} (${report.riskScore}/100)`)
+    if (prioritizedFlags.length > 0) {
+      lines.push('', 'Signals that stood out:')
+      for (const flag of prioritizedFlags.slice(0, 5)) {
+        lines.push(`- ${flag.title}: "${flag.evidence}"`)
+      }
+    } else {
+      lines.push('', 'No major warning flags appeared in the text, though I want to verify the host company before sending my resume.')
+    }
+    if (report.missingInformation.length > 0) {
+      lines.push('', `Details still missing: ${report.missingInformation.join(', ')}.`)
+    }
+    lines.push('', 'Could you confirm whether this organization has an active partnership or MOA with our school, or advise if I should skip it? Thank you!')
+    return lines.join('\n')
+  }
+
+  const questions: string[] = []
+  const seenCategories = new Set<RiskCategory>()
+  for (const flag of prioritizedFlags) {
+    if (seenCategories.has(flag.category)) continue
+    seenCategories.add(flag.category)
+    questions.push(recruiterQuestionByCategory[flag.category])
+  }
+
+  if (questions.length === 0) {
+    questions.push(
+      'Could you confirm the official company contact and assigned supervisor for my school endorsement letter?',
+      'Could you confirm the OJT schedule, required hours, and onboarding steps after the interview?',
+    )
+  }
+
+  const lines: string[] = [
+    `Hello! I saw the OJT/internship listing${titleReference} and I'm interested in applying. Before I submit my requirements, could you help me clarify a few details for my school's OJT clearance?`,
+    '',
+    ...questions.slice(0, 5).map((question, index) => `${index + 1}. ${question}`),
+    '',
+    'Thank you! Once confirmed, I will coordinate with our school OJT coordinator right away.',
+  ]
   return lines.join('\n')
 }

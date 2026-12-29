@@ -3,7 +3,7 @@ import { Icon } from '@iconify/react'
 import { Link } from 'react-router-dom'
 import { AnnotatedListing } from './AnnotatedListing'
 import { safeHttpUrl } from '../data/supportContent'
-import { buildCoordinatorSummary, synthesizeTopGuidance } from '../services/evidenceHighlights'
+import { buildCoordinatorSummary, buildVerificationMessage, synthesizeTopGuidance, type VerificationAudience } from '../services/evidenceHighlights'
 import type { AnalysisReport } from '../types/analysis'
 
 const riskLabels = {
@@ -52,16 +52,33 @@ function fallbackCopyText(text: string): boolean {
   }
 }
 
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+    return fallbackCopyText(text)
+  } catch {
+    return fallbackCopyText(text)
+  }
+}
+
 export function AnalysisReportView({ report, id, onToggleChecklist, onEditAndRecheck, onSave, isSaved = false, isSaving = false }: AnalysisReportViewProps) {
   const [expandedFlagId, setExpandedFlagId] = useState<string | null>(null)
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle')
+  const [messageAudience, setMessageAudience] = useState<VerificationAudience>(() => (report.riskLevel === 'high-risk' ? 'coordinator' : 'recruiter'))
+  const [messageCopyStatus, setMessageCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle')
   const copyTimerRef = useRef<number | null>(null)
+  const messageCopyTimerRef = useRef<number | null>(null)
   const completedCount = report.checklist.filter((item) => item.completed).length
   const sourceHref = safeHttpUrl(report.sourceUrl)
   const topGuidance = useMemo(() => synthesizeTopGuidance(report), [report])
+  const verificationMessage = useMemo(() => buildVerificationMessage(report, messageAudience), [messageAudience, report])
 
   useEffect(() => () => {
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+    if (messageCopyTimerRef.current !== null) window.clearTimeout(messageCopyTimerRef.current)
   }, [])
 
   const sortedFlags = useMemo(
@@ -80,21 +97,17 @@ export function AnalysisReportView({ report, id, onToggleChecklist, onEditAndRec
   }
 
   const handleCopySummary = async () => {
-    const summary = buildCoordinatorSummary(report)
-    let ok: boolean
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(summary)
-        ok = true
-      } else {
-        ok = fallbackCopyText(summary)
-      }
-    } catch {
-      ok = fallbackCopyText(summary)
-    }
+    const ok = await copyTextToClipboard(buildCoordinatorSummary(report))
     setCopyStatus(ok ? 'copied' : 'error')
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
     copyTimerRef.current = window.setTimeout(() => setCopyStatus('idle'), 2400)
+  }
+
+  const handleCopyMessage = async () => {
+    const ok = await copyTextToClipboard(verificationMessage)
+    setMessageCopyStatus(ok ? 'copied' : 'error')
+    if (messageCopyTimerRef.current !== null) window.clearTimeout(messageCopyTimerRef.current)
+    messageCopyTimerRef.current = window.setTimeout(() => setMessageCopyStatus('idle'), 2400)
   }
 
   const guidanceIcon = report.riskLevel === 'low-risk' ? 'ph:shield-check' : 'ph:warning-circle'
@@ -272,6 +285,40 @@ export function AnalysisReportView({ report, id, onToggleChecklist, onEditAndRec
           </div>
         </div>
       </div>
+
+      <details className="verify-message-details">
+        <summary className="score-details-summary">
+          <span>Draft a verification message</span>
+          <span className="count-label">Tailored questions for recruiter or coordinator</span>
+        </summary>
+        <div className="verify-message-body">
+          <div className="verify-message-toolbar">
+            <div className="audience-tabs" role="group" aria-label="Choose message recipient">
+              <button
+                type="button"
+                className={`audience-tab${messageAudience === 'recruiter' ? ' is-active' : ''}`}
+                aria-pressed={messageAudience === 'recruiter'}
+                onClick={() => { setMessageAudience('recruiter'); setMessageCopyStatus('idle') }}
+              >
+                To recruiter
+              </button>
+              <button
+                type="button"
+                className={`audience-tab${messageAudience === 'coordinator' ? ' is-active' : ''}`}
+                aria-pressed={messageAudience === 'coordinator'}
+                onClick={() => { setMessageAudience('coordinator'); setMessageCopyStatus('idle') }}
+              >
+                To OJT coordinator
+              </button>
+            </div>
+            <button className="button button-secondary button-compact" type="button" onClick={() => void handleCopyMessage()} aria-live="polite">
+              <Icon icon={messageCopyStatus === 'copied' ? 'ph:check-bold' : messageCopyStatus === 'error' ? 'ph:warning-circle' : 'ph:file-text'} width={15} height={15} aria-hidden="true" />
+              {messageCopyStatus === 'copied' ? 'Copied message' : messageCopyStatus === 'error' ? 'Copy unavailable' : 'Copy message'}
+            </button>
+          </div>
+          <pre className="verify-message-preview">{verificationMessage}</pre>
+        </div>
+      </details>
 
       <div className="report-footer">
         <span className="safety-note">

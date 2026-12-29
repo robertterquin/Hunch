@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { getFixtureById } from '../data/analysisFixtures'
-import { buildCoordinatorSummary, buildAnnotatedListingSegments, extractPositiveSignals, synthesizeTopGuidance } from '../services/evidenceHighlights'
+import { buildCoordinatorSummary, buildAnnotatedListingSegments, buildVerificationMessage, extractPositiveSignals, synthesizeTopGuidance } from '../services/evidenceHighlights'
 import { createMockReport } from '../services/mockAnalysisService'
 
 describe('evidence highlighting and report helpers', () => {
@@ -52,5 +52,24 @@ describe('evidence highlighting and report helpers', () => {
     expect(brief).toContain('Flagged signals:')
     expect(brief).toContain('Suggested verification steps:')
     expect(brief).toContain('not proof that a listing is legitimate or fraudulent')
+  })
+
+  it('builds tailored recruiter and coordinator verification messages from detected flags', () => {
+    const suspicious = createMockReport(getFixtureById('suspicious-01')!)
+    const recruiterMsg = buildVerificationMessage(suspicious, 'recruiter')
+    expect(recruiterMsg).toContain('school\'s OJT clearance')
+    expect(recruiterMsg).toContain('no payment or deposit is required')
+    expect(recruiterMsg).toContain('government IDs')
+    expect(recruiterMsg.toLowerCase()).not.toContain('scam')
+
+    const coordinatorMsg = buildVerificationMessage(suspicious, 'coordinator')
+    expect(coordinatorMsg).toContain('Hello Ma\'am/Sir')
+    expect(coordinatorMsg).toContain('High risk')
+    expect(coordinatorMsg).toContain('MOA')
+
+    const safe = createMockReport(getFixtureById('safe-01')!)
+    const safeRecruiterMsg = buildVerificationMessage(safe, 'recruiter')
+    expect(safeRecruiterMsg).toContain('assigned supervisor')
+    expect(safeRecruiterMsg).toContain('OJT schedule')
   })
 })

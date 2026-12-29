@@ -205,6 +205,14 @@ p.muted-copy { margin: 0; }
 .breakdown-list { display: grid; gap: 4px; }
 .breakdown-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border); font-size: 12px; }
 .breakdown-row strong { color: var(--color-action-hover); font-family: var(--font-mono); font-size: 12px; }
+.verify-message-details { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--color-border); }
+.verify-message-body { display: grid; gap: 12px; margin-top: 14px; }
+.verify-message-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.audience-tabs { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.audience-tab { min-height: 34px; padding: 0 12px; color: var(--color-text-muted); border: 1px solid var(--color-border-muted); border-radius: 999px; background: transparent; cursor: pointer; font-size: 12px; font-weight: 700; transition: color var(--motion-fast) ease, border-color var(--motion-fast) ease, background var(--motion-fast) ease; }
+.audience-tab:hover { color: var(--color-text); border-color: var(--color-action); }
+.audience-tab.is-active { color: var(--color-action-hover); border-color: var(--color-action); background: var(--color-action-surface); }
+.verify-message-preview { margin: 0; padding: 14px 16px; border-radius: var(--radius-control); background: var(--color-surface-input); color: var(--color-text-secondary); font-family: var(--font-sans); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .missing-list li { display: flex; gap: 8px; }
 .missing-list li::before { content: ''; width: 6px; height: 6px; flex: 0 0 auto; margin-top: 6px; border-radius: 50%; background: var(--color-risk-caution-border); }
 .flag-list li { display: flex; gap: 10px; }
