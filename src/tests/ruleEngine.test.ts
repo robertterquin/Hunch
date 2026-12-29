@@ -110,4 +110,43 @@ describe('rule engine safety behavior', () => {
     expect(companyFinding).toBeDefined()
     expect(companyFinding!.evidence.length).toBeLessThanOrEqual(500)
   })
+
+  it('catches PH OJT and Taglish scam signals while respecting Taglish fee negations', () => {
+    const taglishScam = runRuleEngine(
+      'Hiring ASAP, wala nang interview! Kita ka agad ng PHP 1,500 daily sa typing jobs gamit lang ang cellphone. Bayad muna ng PHP 500 slot reservation via GCash. PM is the key or join https://t.me/ojtquickcash. Send valid ID and selfie with PhilSys today.',
+    )
+    const categories = taglishScam.findings.map((finding) => finding.category)
+    expect(categories).toEqual(expect.arrayContaining([
+      'payment-request',
+      'vague-role',
+      'unrealistic-compensation',
+      'urgency-pressure',
+      'chat-only-hiring',
+      'sensitive-information',
+    ]))
+    expect(taglishScam.riskLevel).toBe('high-risk')
+
+    const taglishNoFee = runRuleEngine(
+      'Walang registration fee o bayad muna para sa OJT na ito. Mag-apply sa school placement form para sa 400-hour IT support internship sa Brightline Digital Services.',
+    )
+    expect(taglishNoFee.findings.map((finding) => finding.category)).not.toContain('payment-request')
+  })
+
+  it('detects recruiter email vs company website domain mismatches and extra free email providers', () => {
+    const mismatched = runRuleEngine(
+      'Acme Digital Solutions (https://acmedigital.com.ph/careers) is accepting OJT interns. Email hr@acme-fast-onboarding.xyz with your resume.',
+    )
+    const emailFinding = mismatched.findings.find((finding) => finding.category === 'suspicious-email')
+    expect(emailFinding?.evidence).toBe('hr@acme-fast-onboarding.xyz')
+
+    const sameDomain = runRuleEngine(
+      'Acme Digital Solutions (https://www.acmedigital.com.ph/careers) is accepting OJT interns. Email careers@acmedigital.com.ph with your resume.',
+    )
+    expect(sameDomain.findings.map((finding) => finding.category)).not.toContain('suspicious-email')
+
+    const icloudRecruiter = runRuleEngine(
+      'OJT opening for college students. Send your resume to hiring.team@icloud.com for screening.',
+    )
+    expect(icloudRecruiter.findings.map((finding) => finding.category)).toContain('suspicious-email')
+  })
 })

@@ -32,8 +32,30 @@ export interface RuleEngineResult {
   scoreBreakdown: ScoreBreakdownItem[]
 }
 
-const personalEmailPattern = /\b[A-Z0-9._%+-]+@(gmail|yahoo|hotmail|outlook|protonmail)\.[A-Z]{2,}\b/gi
+const personalEmailPattern = /\b[A-Z0-9._%+-]+@(gmail|yahoo|ymail|hotmail|outlook|live|icloud|protonmail|proton|gmx|mail|aol)\.[A-Z]{2,}(?:\.[A-Z]{2,})?\b/gi
+const anyEmailPattern = /\b[A-Z0-9._%+-]+@([A-Z0-9-]+(?:\.[A-Z0-9-]+)+)\b/gi
 const httpUrlPattern = /https?:\/\/[^\s<>"')]+/gi
+const neutralThirdPartyDomains = new Set([
+  'forms.gle',
+  'google.com',
+  'notion.site',
+  'notion.so',
+  'lever.co',
+  'greenhouse.io',
+  'workday.com',
+  'myworkdayjobs.com',
+  'ashbyhq.com',
+  'jobstreet.com',
+  'jobstreet.com.ph',
+  'kalibrr.com',
+  'indeed.com',
+  'canva.site',
+  'github.io',
+  'typeform.com',
+  'jotform.com',
+  'airtable.com',
+])
+const multiPartPublicSuffixes = new Set(['com.ph', 'edu.ph', 'gov.ph', 'org.ph', 'net.ph', 'co.uk', 'org.uk', 'com.au', 'co.jp', 'com.sg'])
 const nonOfficialUrlHosts = [
   't.me',
   'telegram.me',
@@ -62,6 +84,17 @@ const nonOfficialUrlHosts = [
   'twitter.com',
   'x.com',
 ]
+
+function registrableDomain(hostname: string) {
+  const host = hostname.toLowerCase().replace(/^www\./, '').replace(/\.+$/, '')
+  const parts = host.split('.').filter(Boolean)
+  if (parts.length <= 2) return host
+  const lastTwo = parts.slice(-2).join('.')
+  if (multiPartPublicSuffixes.has(lastTwo) && parts.length >= 3) {
+    return parts.slice(-3).join('.')
+  }
+  return lastTwo
+}
 
 function isNonOfficialHost(hostname: string) {
   const host = hostname.toLowerCase().replace(/\.+$/, '')
@@ -104,9 +137,9 @@ function firstMatch(text: string, pattern: RegExp, valid: (match: RegExpMatchArr
 function isNegated(text: string, start: number) {
   const preceding = text.slice(Math.max(0, start - 80), start).toLowerCase()
   const clause = preceding.split(/[.!?;\n]/).pop() ?? ''
-  const activeClause = clause.replace(/^.*,\s*(?=(?:please\s+)?(?:pay|send|submit|provide|upload|deposit|transfer|just|simply|kindly)\b)/, '')
-  const cleaned = activeClause.replace(/\b(?:no|without)\s+(?:experience|interview|resume|cv|qualifications?|degree|age\s+limit|skills?|prior\s+experience)(?:\s+(?:needed|required|necessary))?\b/g, '')
-  return /\b(?:no|without|never|won't|will not|do not|does not|don't)\b.{0,60}$/.test(cleaned)
+  const activeClause = clause.replace(/^.*,\s*(?=(?:please\s+)?(?:pay|send|submit|provide|upload|deposit|transfer|just|simply|kindly|bayad|magbayad|mag-?send|ipasa)\b)/, '')
+  const cleaned = activeClause.replace(/\b(?:no|without|walang)\s+(?:experience|interview|resume|cv|qualifications?|degree|age\s+limit|skills?|prior\s+experience)(?:\s+(?:needed|required|necessary))?\b/g, '')
+  return /\b(?:no|without|never|won't|will not|do not|does not|don't|walang|hindi\s+(?:kailangan|required|maniningil)|free\s+of\s+charge)\b.{0,60}$/.test(cleaned)
 }
 
 function hasOfficialPath(text: string) {
@@ -124,12 +157,37 @@ function hasStructuredRoleContext(text: string) {
     && /\b(?:develop|design|test|documentation|support|assist|engineer|analyst|interns?\s+will|students?\s+will|trainees?\s+will|prepare|reconcile|audit|ledger|bookkeep|coordinate|research|draft|campaign|recruit|patient|clinical|inventory|operations?|customer|hospitality|curriculum|teach)\b/i.test(text)
 }
 
-function detectPersonalEmail(text: string) {
-  const emails = [...text.matchAll(personalEmailPattern)]
-  if (emails.length === 0 || (hasOfficialPath(text) && hasNamedOrganization(text))) return null
-  const match = emails[0]
-  const start = match.index ?? 0
-  return { evidence: match[0], start, end: start + match[0].length }
+function detectPersonalOrMismatchedEmail(text: string) {
+  const personalEmails = [...text.matchAll(personalEmailPattern)]
+  if (personalEmails.length > 0 && !(hasOfficialPath(text) && hasNamedOrganization(text))) {
+    const match = personalEmails[0]
+    const start = match.index ?? 0
+    return { evidence: match[0], start, end: start + match[0].length }
+  }
+
+  // Flag corporate/custom recruiter emails whose domain does not match any listed company website.
+  const officialSiteDomains = new Set(
+    extractOfficialUrls(text)
+      .map((url) => registrableDomain(url.hostname))
+      .filter((domain) => !neutralThirdPartyDomains.has(domain) && !domain.endsWith('.edu') && !domain.endsWith('.edu.ph')),
+  )
+  if (officialSiteDomains.size === 0) return null
+
+  for (const match of text.matchAll(anyEmailPattern)) {
+    const fullEmail = match[0]
+    if (personalEmailPattern.test(fullEmail)) {
+      personalEmailPattern.lastIndex = 0
+      continue
+    }
+    personalEmailPattern.lastIndex = 0
+    const emailDomain = registrableDomain(match[1])
+    if (neutralThirdPartyDomains.has(emailDomain) || emailDomain.endsWith('.edu') || emailDomain.endsWith('.edu.ph')) continue
+    if (!officialSiteDomains.has(emailDomain)) {
+      const start = match.index ?? 0
+      return { evidence: fullEmail, start, end: start + fullEmail.length }
+    }
+  }
+  return null
 }
 
 function detectFinding(rule: RuleDefinition, normalized: NormalizedListing) {
@@ -139,11 +197,11 @@ function detectFinding(rule: RuleDefinition, normalized: NormalizedListing) {
     case 'payment-before-start':
       return firstMatch(
         text,
-        /\bpay(?:ing)?\s+(?:a|an|the|for\s+a|php|p|₱|\$|usd)?(?:[^.!?,;\n]|,\d){0,60}\b(?:fee|deposit|registration|training|processing|application|bond|gcash|maya|upfront|before starting|before you start)\b[^.!?\n]{0,45}|\b(?:registration|training|application|processing|onboarding|orientation|reservation|slot)\s+(?:and\s+\w+\s+)?(?:fee|payment|deposit)\b(?:\s+(?:of|is|for)\b[^.!?\n]{0,40})?|\b(?:upfront|advance)\s+(?:payment|fee|deposit)\b|\b(?:payment|fee)\b(?:[^.!?,;\n]|,\d){0,45}\b(?:before starting|before you start|upfront|deposit|gcash|maya)\b|\bfee\b(?:[^.!?,;\n]|,\d){0,30}\b(?:required|must be paid|to apply|to join|to start|to reserve)\b/i,
+        /\bpay(?:ing)?\s+(?:a|an|the|for\s+a|php|p\.?|₱|\$|usd)?(?:[^.!?,;\n]|,\d){0,60}\b(?:fee|deposit|registration|training|processing|application|bond|gcash|maya|upfront|before starting|before you start)\b[^.!?\n]{0,45}|\bpay(?:ing)?\s+(?:php|p\.?|₱)\s?\d[\d,]*(?:[^.!?\n]{0,45})?|\b(?:registration|training|application|processing|onboarding|orientation|reservation|slot|uniform|id|medical)\s+(?:and\s+\w+\s+)?(?:fee|payment|deposit)\b(?:\s+(?:of|is|for)\b[^.!?\n]{0,40})?|\b(?:upfront|advance)\s+(?:payment|fee|deposit)\b|\b(?:down\s*payment|cash\s+bond|security\s+deposit|starter\s+kit|slot\s+reservation|bayad\s+muna|may\s+bayad|babayaran\s+bago)\b(?:[^.!?\n]{0,40})?|\b(?:send|transfer|deposit|magbayad|pa-?gcash)\b(?:[^.!?,;\n]|,\d){0,50}\b(?:gcash|maya|paymaya)\b(?:[^.!?\n]{0,40})?|\b(?:payment|fee)\b(?:[^.!?,;\n]|,\d){0,45}\b(?:before starting|before you start|upfront|deposit|gcash|maya)\b|\bfee\b(?:[^.!?,;\n]|,\d){0,30}\b(?:required|must be paid|to apply|to join|to start|to reserve)\b/i,
         (_match, start) => !isNegated(lowerText, start),
       )
     case 'personal-recruiter-email':
-      return detectPersonalEmail(text)
+      return detectPersonalOrMismatchedEmail(text)
     case 'vague-company-identity':
       return firstMatch(
         text,
@@ -156,21 +214,29 @@ function detectFinding(rule: RuleDefinition, normalized: NormalizedListing) {
     case 'vague-role-details':
       return firstMatch(
         text,
-        /\boffice work and online tasks,\s*flexible schedule\b|\boffice work and online tasks\b|\beasy\s+online\s+office\s+work\b|\bsimple\s+online\s+office\s+work\b|\bflexible schedule\b/i,
+        /\boffice work and online tasks,\s*flexible schedule\b|\boffice work and online tasks\b|\beasy\s+online\s+office\s+work\b|\bsimple\s+online\s+office\s+work\b|\b(?:copy\s*-?\s*paste|typing\s+jobs?|encoding\s+(?:tasks?|jobs?)|click\s+tasks?|like\s+and\s+subscribe|product\s+reviewing|just\s+using\s+your\s+phone|gamit\s+lang\s+(?:ang\s+)?cellphone)\b|\bflexible schedule\b/i,
         (match) => !/^flexible schedule$/i.test(match[0]) || !hasStructuredRoleContext(text),
       )
     case 'unclear-compensation':
       return firstMatch(
         text,
-        /\b(?:earn|make|salary|allowance|pay)\b[^.!?]{0,80}\bguaranteed\b|\b(?:earn|make)\b[^.!?]{0,80}(?:\b(?:per month|monthly|per week|weekly)\b|\/\s*(?:month|mo|week|wk)\b)|\b(?:salary|allowance|pay)\b[^.!?]{0,80}(?:\b(?:per month|monthly)\b|\/\s*(?:month|mo)\b)/i,
-        (match) => /\b(?:guaranteed|earn|make)\b/i.test(match[0]) || !hasStructuredRoleContext(text),
+        /\b(?:earn|make|salary|allowance|pay)\b[^.!?\n]{0,80}\bguaranteed\b|\b(?:earn|make|kita(?:\s+ka)?)\b[^.!?\n]{0,80}(?:\b(?:per month|monthly|per week|weekly|per day|daily|a day|every day|araw-?araw|daily payout|instant payout)\b|\/\s*(?:month|mo|week|wk|day)\b)|\b(?:daily\s+payout|guaranteed\s+(?:income|payout|earnings?))\b|\b(?:salary|allowance|pay)\b[^.!?\n]{0,80}(?:\b(?:per month|monthly)\b|\/\s*(?:month|mo)\b)/i,
+        (match) => /\b(?:guaranteed|earn|make|kita|daily\s+payout|instant\s+payout)\b/i.test(match[0]) || !hasStructuredRoleContext(text),
       )
     case 'urgency-pressure':
-      return firstMatch(text, /\burgent!+|\b(?:instant hiring|limited slots available|limited slot available|limited slots?|no interview|apply today|today before)\b/i)
+      return firstMatch(text, /\burgent!+|\b(?:instant hiring|limited slots available|limited slot available|limited slots?|no interview|wala\s+nang\s+interview|walang\s+interview|apply today|today before|hiring\s+asap|start\s+immediately|guaranteed\s+hired|first\s+come\s+first\s+served|act\s+fast|slots?\s+filling\s+fast)\b/i)
     case 'chat-only-application':
-      return firstMatch(text, /\bto our recruiter on (?:whatsapp|messenger|telegram|viber)[^.!?]{0,45}\b(?:only|know more)\b|\bmessage the recruiter on (?:whatsapp|messenger|telegram|viber)[^.!?]{0,45}\b(?:only|know more)\b|\b(?:whatsapp|messenger|telegram|viber)\b[^.!?]{0,45}\b(?:only|message|know more)\b/i, (match) => /\bonly\b/i.test(match[0]) || !hasOfficialPath(text))
+      return firstMatch(
+        text,
+        /\bto our recruiter on (?:whatsapp|messenger|telegram|viber)[^.!?\n]{0,45}\b(?:only|know more)\b|\bmessage the recruiter on (?:whatsapp|messenger|telegram|viber)[^.!?\n]{0,45}\b(?:only|know more)\b|\b(?:whatsapp|messenger|telegram|viber)\b[^.!?\n]{0,45}\b(?:only|lang|message|know more)\b|\b(?:message|chat|add|contact)\s+(?:me|us|our\s+recruiter)?\s*(?:on|via|sa)\s+(?:whatsapp|messenger|telegram|viber)\b[^.!?\n]{0,40}|\b(?:pm|dm|inbox)\s+(?:me|us|for\s+details|for\s+info|is\s+the\s+key|lang|na|now)\b|https?:\/\/(?:t\.me|telegram\.me|wa\.me|m\.me|chat\.whatsapp\.com)\/[^\s<>"')]+/i,
+        (match) => /\b(?:only|lang)\b/i.test(match[0]) || !hasOfficialPath(text),
+      )
     case 'early-sensitive-data':
-      return firstMatch(text, /\b(?:send|submit|provide|upload)\s+(?:your\s+)?(?:government ids?|government identification|bank account details?|bank details?|passwords?|selfies?|full personal documents?)[^.!?]{0,80}|\b(?:government ids?|government identification|bank account details?|bank details?|passwords?|selfies?|full personal documents?)\b/i, (_match, start) => !isNegated(lowerText, start))
+      return firstMatch(
+        text,
+        /\b(?:send|submit|provide|upload|mag-?send|ipasa)\s+(?:your\s+|ng\s+)?(?:government ids?|government identification|valid\s+ids?|national\s+id|philsys|umid|passport|driver'?s?\s+license|sss|tin|pag-?ibig|philhealth|bank account details?|bank details?|bank account number|atm\s+card|card\s+number|cvv|otp|mpin|pin\s+code|login\s+credentials?|passwords?|selfies?|full personal documents?)[^.!?\n]{0,80}|\b(?:valid\s+ids?|national\s+id|philsys|passport)\b[^.!?\n]{0,40}\b(?:selfie|holding|front\s+and\s+back|today|now|agad)\b|\b(?:government ids?|government identification|bank account details?|bank details?|bank account number|atm\s+card|cvv|gcash\s+(?:mpin|pin|otp)|one-?time\s+pin|login\s+credentials?|passwords?|selfies?|full personal documents?)\b/i,
+        (_match, start) => !isNegated(lowerText, start),
+      )
     default:
       return null
   }
