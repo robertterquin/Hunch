@@ -8,12 +8,12 @@ Create `.env.local` locally and keep it ignored by git:
 
 ```text
 OPENAI_API_KEY=your-replacement-server-side-key
-OPENAI_MODEL=gpt-5.6-luna
+OPENAI_MODEL=gpt-4.1-mini
 ```
 
 `OPENAI_API_KEY` is server-only. It must not use the `VITE_` prefix, appear in React code, be stored in Supabase, or be committed. Never create `VITE_OPENAI_API_KEY`.
 
-In Vercel, add `OPENAI_API_KEY` and `OPENAI_MODEL` as encrypted project environment variables for the relevant deployment environments. The route defaults to `gpt-5.6-luna` only when `OPENAI_MODEL` is absent.
+In Vercel, add `OPENAI_API_KEY` and `OPENAI_MODEL` as encrypted project environment variables for the relevant deployment environments. The route defaults to `gpt-4.1-mini` only when `OPENAI_MODEL` is absent.
 
 ## Architecture
 

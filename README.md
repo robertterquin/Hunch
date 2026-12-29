@@ -75,7 +75,7 @@ For local server-side configuration, add these variables to `.env.local` without
 
 ```text
 OPENAI_API_KEY=your-server-side-key
-OPENAI_MODEL=gpt-5.6-luna
+OPENAI_MODEL=gpt-4.1-mini
 ```
 
 Never use `VITE_OPENAI_API_KEY`. The API key must not be in browser code, Supabase, source control, or a public environment variable. Configure the same variables as encrypted environment variables in Vercel for deployed explanations.

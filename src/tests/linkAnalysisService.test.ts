@@ -4,7 +4,7 @@ const { analyzeListingWithExplanation } = vi.hoisted(() => ({ analyzeListingWith
 
 vi.mock('../services/openaiAnalysisService', () => ({ analyzeListingWithExplanation }))
 
-import { analyzePublicLink, detectSocialPlatform } from '../services/linkAnalysisService'
+import { analyzePublicLink, detectSocialPlatform, normalizePublicLinkInput } from '../services/linkAnalysisService'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -25,11 +25,14 @@ describe('public-link analysis client', () => {
     }))
 
     await expect(analyzePublicLink('https://jobs.example.test/ojt')).resolves.toBe(report)
-    expect(analyzeListingWithExplanation).toHaveBeenCalledWith(expect.objectContaining({
-      sourceType: 'public-link',
-      sourceUrl: 'https://jobs.example.test/ojt',
-      listingTitle: 'Marketing OJT',
-    }))
+    expect(analyzeListingWithExplanation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sourceType: 'public-link',
+        sourceUrl: 'https://jobs.example.test/ojt',
+        listingTitle: 'Marketing OJT',
+      }),
+      expect.any(Object),
+    )
   })
 
   it('returns the server recovery message when extraction is unavailable', async () => {
@@ -50,5 +53,16 @@ describe('public-link analysis client', () => {
     expect(detectSocialPlatform('https://careers.dropbox.com/intern')).toBeNull()
     expect(detectSocialPlatform('https://careers.fedex.com/role')).toBeNull()
     expect(detectSocialPlatform('https://myfb.com/jobs')).toBeNull()
+  })
+
+  it('normalizes schemeless URLs, rejects unsafe schemes, and handles timeout aborts cleanly', async () => {
+    expect(normalizePublicLinkInput('careers.example.test/ojt')).toBe('https://careers.example.test/ojt')
+    expect(() => normalizePublicLinkInput('javascript:alert(1)')).toThrow(/Only public HTTP or HTTPS/)
+    expect(() => normalizePublicLinkInput('file:///etc/passwd')).toThrow(/Only public HTTP or HTTPS/)
+
+    const fetchMock = vi.fn().mockRejectedValue(Object.assign(new Error('timeout'), { name: 'AbortError' }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(analyzePublicLink('careers.example.test/ojt')).rejects.toThrow(/took too long to load/)
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({ url: 'https://careers.example.test/ojt' })
   })
 })

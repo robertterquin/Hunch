@@ -6,7 +6,7 @@ import { AnalyzeRequestSchema, OpenAIExplanationSchema, type OpenAIExplanation }
 import { isRequestBodyTooLarge, MAX_ANALYZE_BODY_BYTES } from './request-body.js'
 import { consumeRateLimit, sendRateLimited } from './rate-limit.js'
 
-const DEFAULT_MODEL = 'gpt-5.6-luna'
+const DEFAULT_MODEL = 'gpt-4.1-mini'
 const ANALYZE_RATE_LIMIT = { prefix: 'analyze', limit: 12, windowMs: 60_000 }
 
 const SYSTEM_PROMPT = `You are the explanation assistant for Hunch, a safety-screening tool for students reviewing OJT and internship listings.

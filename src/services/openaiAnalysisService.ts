@@ -91,18 +91,27 @@ async function publicApiError(response: Response) {
   return 'We could not prepare the full explanation right now.'
 }
 
-export async function analyzeListingWithExplanation(input: AnalysisInput): Promise<AnalysisReport> {
+export async function analyzeListingWithExplanation(
+  input: AnalysisInput,
+  options: { signal?: AbortSignal } = {},
+): Promise<AnalysisReport> {
   const normalizedText = input.text.trim()
   if (normalizedText.length < MIN_LISTING_LENGTH) {
     throw new Error('Paste at least 40 characters so Hunch has enough detail to analyze.')
   }
 
   const ruleResult = runRuleEngine(normalizedText)
-  if (normalizedText.length > MAX_LISTING_LENGTH) {
+  if (ruleResult.normalized.text.length > MAX_LISTING_LENGTH) {
     return fallbackReport(input, ruleResult, 'This listing is longer than Hunch can explain at once, so the confirmed findings are shown below.')
   }
 
+  if (options.signal?.aborted) {
+    throw new DOMException('Analysis cancelled.', 'AbortError')
+  }
+
   const controller = new AbortController()
+  const onExternalAbort = () => controller.abort()
+  options.signal?.addEventListener('abort', onExternalAbort, { once: true })
   const timeoutId = globalThis.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   try {
     const response = await fetch('/api/analyze', {
@@ -121,11 +130,15 @@ export async function analyzeListingWithExplanation(input: AnalysisInput): Promi
     const body: unknown = await response.json()
     const parsed = OpenAIExplanationSchema.safeParse(body)
     if (!parsed.success) throw new Error('The explanation could not be prepared in the expected format.')
-    return mergeReport(buildRuleOnlyReport({ ...input, text: normalizedText }, ruleResult), parsed.data)
+    return mergeReport(buildRuleOnlyReport({ ...input, text: ruleResult.normalized.text }, ruleResult), parsed.data)
   } catch (error) {
+    if (options.signal?.aborted) {
+      throw error
+    }
     const reason = error instanceof Error && error.message.startsWith('The explanation') ? ` ${error.message}` : ''
     return fallbackReport(input, ruleResult, `Some wording support was unavailable right now.${reason} The confirmed findings are still available.`)
   } finally {
     globalThis.clearTimeout(timeoutId)
+    options.signal?.removeEventListener('abort', onExternalAbort)
   }
 }

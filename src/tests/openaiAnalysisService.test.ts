@@ -87,4 +87,24 @@ describe('openai explanation client', () => {
   it('accepts the exact AI-only response contract', () => {
     expect(OpenAIExplanationSchema.safeParse(validExplanation()).success).toBe(true)
   })
+
+  it('keeps originalText NFKC-aligned with evidence spans on the OpenAI path and respects external AbortSignal', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(mockJsonResponse(validExplanation())))
+    const report = await analyzeListingWithExplanation({
+      text: 'Ｐａｙ a ＰＨＰ １，５００ registration fee before starting this online internship today.',
+      sourceType: 'facebook',
+    })
+    const feeFlag = report.flags.find((flag) => flag.category === 'payment-request')
+    expect(feeFlag).toBeDefined()
+    expect(report.originalText).toContain(feeFlag!.evidence)
+
+    const controller = new AbortController()
+    controller.abort()
+    await expect(
+      analyzeListingWithExplanation(
+        { text: 'A school placement listing with a named supervisor and clear application details.', sourceType: 'other' },
+        { signal: controller.signal },
+      ),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+  })
 })
