@@ -87,4 +87,27 @@ describe('rule engine safety behavior', () => {
     expect(report.listingTitle).toBe('Acme Studio Web Intern')
     expect(report.listingTitle).not.toContain('Brightline')
   })
+
+  it('avoids payment, company, and compensation false positives on legitimate non-IT listings', () => {
+    const accountingPost = runRuleEngine(
+      'Reyes & Santos Accounting Services Inc. (https://reyessantos.example/careers) is accepting Finance OJT interns under the Accounting Department for 400 hours. Join our growing company! Trainees will prepare vouchers and reconcile ledgers. Hourly pay rate and allowance of PHP 5,000 per month will be discussed; laptop required.',
+    )
+    const categories = accountingPost.findings.map((finding) => finding.category)
+    expect(categories).not.toContain('payment-request')
+    expect(categories).not.toContain('vague-company')
+    expect(categories).not.toContain('unrealistic-compensation')
+  })
+
+  it('does not treat chat links or URL shorteners as official application paths and bounds evidence length', () => {
+    const chatShortenerScam = runRuleEngine(
+      'Apex Services is hiring OJT students! Email fast.hiring@gmail.com or apply via https://t.me/apexofficerecruit and https://bit.ly/apex-ojt, message the recruiter on Telegram to know more.',
+    )
+    const categories = chatShortenerScam.findings.map((finding) => finding.category)
+    expect(categories).toEqual(expect.arrayContaining(['suspicious-email', 'chat-only-hiring']))
+
+    const longRunOn = runRuleEngine(`Our company name will be shared after onboarding ${'details '.repeat(90)}`)
+    const companyFinding = longRunOn.findings.find((finding) => finding.category === 'vague-company')
+    expect(companyFinding).toBeDefined()
+    expect(companyFinding!.evidence.length).toBeLessThanOrEqual(500)
+  })
 })

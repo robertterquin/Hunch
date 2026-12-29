@@ -33,6 +33,56 @@ export interface RuleEngineResult {
 }
 
 const personalEmailPattern = /\b[A-Z0-9._%+-]+@(gmail|yahoo|hotmail|outlook|protonmail)\.[A-Z]{2,}\b/gi
+const httpUrlPattern = /https?:\/\/[^\s<>"')]+/gi
+const nonOfficialUrlHosts = [
+  't.me',
+  'telegram.me',
+  'wa.me',
+  'whatsapp.com',
+  'm.me',
+  'messenger.com',
+  'viber.com',
+  'bit.ly',
+  'tinyurl.com',
+  't.co',
+  'rb.gy',
+  'cutt.ly',
+  'shorturl.at',
+  'rebrand.ly',
+  'is.gd',
+  'ow.ly',
+  'goo.gl',
+  'linktr.ee',
+  'facebook.com',
+  'fb.com',
+  'fb.me',
+  'fb.watch',
+  'instagram.com',
+  'tiktok.com',
+  'twitter.com',
+  'x.com',
+]
+
+function isNonOfficialHost(hostname: string) {
+  const host = hostname.toLowerCase().replace(/\.+$/, '')
+  return nonOfficialUrlHosts.some((domain) => host === domain || host.endsWith(`.${domain}`))
+}
+
+function extractOfficialUrls(text: string): URL[] {
+  const urls: URL[] = []
+  for (const match of text.matchAll(httpUrlPattern)) {
+    const cleaned = match[0].replace(/[.,!?;:]+$/, '')
+    try {
+      const parsed = new URL(cleaned)
+      if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname && !isNonOfficialHost(parsed.hostname)) {
+        urls.push(parsed)
+      }
+    } catch {
+      // Ignore malformed URLs in free-form listing text.
+    }
+  }
+  return urls
+}
 
 export function normalizeListingText(input: string): NormalizedListing {
   const text = input.normalize('NFKC').replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
@@ -60,16 +110,18 @@ function isNegated(text: string, start: number) {
 }
 
 function hasOfficialPath(text: string) {
-  return /https?:\/\/|\b(?:school placement|placement form|placement office|careers?\s+(?:page|portal|site|form)|application\s+(?:portal|form)|official\s+(?:website|site|portal|page|channel|email))\b/i.test(text)
+  return extractOfficialUrls(text).length > 0
+    || /\b(?:school placement|placement form|placement office|careers?\s+(?:page|portal|site|form)|application\s+(?:portal|form)|official\s+(?:website|site|portal|page|channel|email))\b/i.test(text)
 }
 
 function hasNamedOrganization(text: string) {
-  return /\b(?:inc\.?|llc|ltd\.?|corporation|services|lab|studio|agency|university|college)\b/i.test(text) || /https?:\/\/[^\s/]+/i.test(text)
+  return /\b(?:inc\.?|llc|ltd\.?|corp\.?|corporation|services|lab|studio|agency|university|college|solutions|technologies|systems|enterprises|hospital|clinic|foundation|institute)\b/i.test(text)
+    || extractOfficialUrls(text).length > 0
 }
 
 function hasStructuredRoleContext(text: string) {
   return /\b(?:supervisor|mentor|responsibilit|hours?\b|team|department|under\s+the)\b/i.test(text)
-    && /\b(?:develop|design|test|documentation|support|assist|engineer|analyst|interns?\s+will|students?\s+will)\b/i.test(text)
+    && /\b(?:develop|design|test|documentation|support|assist|engineer|analyst|interns?\s+will|students?\s+will|trainees?\s+will|prepare|reconcile|audit|ledger|bookkeep|coordinate|research|draft|campaign|recruit|patient|clinical|inventory|operations?|customer|hospitality|curriculum|teach)\b/i.test(text)
 }
 
 function detectPersonalEmail(text: string) {
@@ -87,13 +139,20 @@ function detectFinding(rule: RuleDefinition, normalized: NormalizedListing) {
     case 'payment-before-start':
       return firstMatch(
         text,
-        /\b(?:pay|payment|fee|registration fee|training fee|application fee|processing fee)\b[^.!?]{0,80}\b(?:before starting|before you start|today|upfront|fee|required|deposit|gcash|maya)\b|\b(?:registration|training|application|processing)\s+fee\b(?:\s+(?:of|is|for)\b[^.!?]{0,40})?/i,
+        /\bpay(?:ing)?\s+(?:a|an|the|for\s+a|php|p|₱|\$|usd)?(?:[^.!?,;\n]|,\d){0,60}\b(?:fee|deposit|registration|training|processing|application|bond|gcash|maya|upfront|before starting|before you start)\b[^.!?\n]{0,45}|\b(?:registration|training|application|processing|onboarding|orientation|reservation|slot)\s+(?:and\s+\w+\s+)?(?:fee|payment|deposit)\b(?:\s+(?:of|is|for)\b[^.!?\n]{0,40})?|\b(?:upfront|advance)\s+(?:payment|fee|deposit)\b|\b(?:payment|fee)\b(?:[^.!?,;\n]|,\d){0,45}\b(?:before starting|before you start|upfront|deposit|gcash|maya)\b|\bfee\b(?:[^.!?,;\n]|,\d){0,30}\b(?:required|must be paid|to apply|to join|to start|to reserve)\b/i,
         (_match, start) => !isNegated(lowerText, start),
       )
     case 'personal-recruiter-email':
       return detectPersonalEmail(text)
     case 'vague-company-identity':
-      return firstMatch(text, /\b(?:our\s+)?company name(?: and website)?\s+(?:will be shared|not provided)[^.!?]*[.!?]?|\b(?:our|the)\s+(?:growing|leading|new|local)?\s*company\b(?!\s+name)|\b(?:no|without)\s+(?:company|organization)\s+(?:name|details)\b/i)
+      return firstMatch(
+        text,
+        /\b(?:our\s+)?company name(?: and website)?\s+(?:will be shared|not provided)[^.!?\n]{0,120}|\b(?:no|without)\s+(?:company|organization)\s+(?:name|details)\b/i,
+      ) ?? (
+        !hasNamedOrganization(text)
+          ? firstMatch(text, /\b(?:our|the)\s+(?:growing|leading|new|local)?\s*company\b(?!\s+name)/i)
+          : null
+      )
     case 'vague-role-details':
       return firstMatch(
         text,
